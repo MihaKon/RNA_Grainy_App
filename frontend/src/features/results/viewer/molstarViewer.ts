@@ -16,7 +16,8 @@ import { MolstarViewportControls } from "./MolstarViewportControls";
 
 export type StructureId = "reference" | "coarse";
 export type RepresentationType = "ball-and-stick" | "cartoon" | "backbone";
-export type ColorMode = "uniform" | "element-symbol" | "chain-id" | "residue-name";
+export type ColorMode =
+  "uniform" | "element-symbol" | "chain-id" | "residue-name" | "sequence-id";
 
 export interface StructureInput {
   id: StructureId;
@@ -86,6 +87,24 @@ const UNKNOWN_EXPRESSION = MS.struct.modifier.exceptBy({
   ]),
 });
 
+function colorProps(mode: ColorMode, color: number) {
+  if (mode === "uniform") {
+    return { color: mode, colorParams: { value: Color(color) } };
+  }
+  if (mode === "sequence-id") {
+    return {
+      color: mode,
+      colorParams: {
+        list: {
+          kind: "interpolate" as const,
+          colors: [Color(0xdc2626), Color(0x2563eb)],
+        },
+      },
+    };
+  }
+  return { color: mode };
+}
+
 export async function createMolstarViewer(
   target: HTMLElement,
   structures: readonly StructureInput[],
@@ -149,19 +168,14 @@ export async function createMolstarViewer(
     colorMode: ColorMode,
   ) => {
     const entry = getEntry(id);
-    const colorProps = {
-      color: colorMode,
-      ...(colorMode === "uniform" && {
-        colorParams: { value: Color(entry.color) },
-      }),
-    };
+    const colors = colorProps(colorMode, entry.color);
     entry.representation =
       await plugin.builders.structure.representation.addRepresentation(
         entry.polymer,
         {
           type: representationType,
           typeParams: entry.isCoarse ? { excludeTypes: ["computed"] } : {},
-          ...colorProps,
+          ...colors,
         },
         { tag: `rnagrainy-${id}-representation` },
       );
@@ -169,7 +183,7 @@ export async function createMolstarViewer(
       component.representation =
         await plugin.builders.structure.representation.addRepresentation(
           component.selector,
-          { type: "ball-and-stick", ...colorProps },
+          { type: "ball-and-stick", ...colors },
           { tag: `rnagrainy-${id}-${component.type}-representation` },
         );
     }

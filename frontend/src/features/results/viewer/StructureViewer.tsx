@@ -34,7 +34,8 @@ const COLOR_MODES: readonly { mode: ColorMode; label: string }[] = [
   { mode: "uniform", label: "Single color" },
   { mode: "element-symbol", label: "Element" },
   { mode: "chain-id", label: "Chain" },
-  { mode: "residue-name", label: "Residue" },
+  { mode: "residue-name", label: "Residue type" },
+  { mode: "sequence-id", label: "Residue index" },
 ];
 
 type ViewerStatus = "loading" | "ready" | "unreadable" | "error";
