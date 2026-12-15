@@ -34,6 +34,17 @@ export function ResultView({ result }: { result: CoarseGrainResult }) {
     <div className="mx-auto max-w-7xl px-4 py-10 lg:px-8">
       <Link
         to="/"
+        state={
+          result.custom_model
+            ? {
+                customModel: {
+                  name: model.name,
+                  origin: "Previous result",
+                  json: JSON.stringify(result.custom_model),
+                },
+              }
+            : null
+        }
         className="inline-flex items-center gap-1 font-mono text-label tracking-[0.15em] text-accent uppercase hover:text-accent-hover"
       >
         <ArrowLeft aria-hidden="true" className="size-3" /> Process another structure
