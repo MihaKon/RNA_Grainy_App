@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 
 import { Structure } from "molstar/lib/mol-model/structure";
+import { PluginStateObject } from "molstar/lib/mol-plugin-state/objects";
 import { StateTransforms } from "molstar/lib/mol-plugin-state/transforms";
 import { PluginUIContext } from "molstar/lib/mol-plugin-ui/context";
 import { DefaultPluginUISpec } from "molstar/lib/mol-plugin-ui/spec";
@@ -17,11 +18,50 @@ vi.mock("molstar/lib/mol-plugin-ui", () => ({
   createPluginUI: vi.fn(),
 }));
 
-it("superposes the input and CG structures through Molstar controls", async () => {
+async function createTestPlugin() {
   const { createPluginUI } = await import("molstar/lib/mol-plugin-ui");
   const plugin = new PluginUIContext(DefaultPluginUISpec());
   await plugin.init();
   vi.mocked(createPluginUI).mockResolvedValue(plugin);
+  return plugin;
+}
+
+it("keeps proteins gray when coloring RNA by sequence in 2F8S", async () => {
+  const plugin = await createTestPlugin();
+  try {
+    const viewer = await createMolstarViewer(document.createElement("div"), [
+      {
+        id: "reference",
+        data: readFileSync(
+          resolve(import.meta.dirname, "../../../../../app/static/presets/2F8S.cif"),
+          "utf8",
+        ),
+        format: "mmcif",
+        color: 0x047857,
+        isCoarse: false,
+      },
+    ]);
+    await viewer.setColorMode("reference", "sequence-id");
+    await viewer.setRepresentation("reference", "cartoon");
+    const visible = plugin.state.data
+      .selectQ((q) => q.ofType(PluginStateObject.Molecule.Structure.Representation3D))
+      .filter((cell) => !cell.state.isHidden);
+    expect(visible).toHaveLength(2);
+    const rna = visible.find((cell) => cell.obj?.data.sourceData.elementCount === 930);
+    const protein = visible.find(
+      (cell) => cell.obj?.data.sourceData.elementCount === 5864,
+    );
+    expect(rna?.params?.values).toMatchObject({ colorTheme: { name: "sequence-id" } });
+    expect(protein?.params?.values).toMatchObject({
+      colorTheme: { name: "uniform", params: { value: 0xb8bec6 } },
+    });
+  } finally {
+    plugin.dispose();
+  }
+}, 20000);
+
+it("superposes the input and CG structures through Molstar controls", async () => {
+  const plugin = await createTestPlugin();
   const source = await readPreviewSource(
     readFileSync(
       resolve(import.meta.dirname, "../../../../../app/static/presets/1EHZ.cif"),

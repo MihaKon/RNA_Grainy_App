@@ -42,23 +42,19 @@ type StructureSelector = Awaited<
   ReturnType<PluginUIContext["builders"]["structure"]["createStructure"]>
 >;
 
-type ComponentSelector = NonNullable<
-  Awaited<
-    ReturnType<PluginUIContext["builders"]["structure"]["tryCreateComponentStatic"]>
-  >
->;
+interface ViewerComponent {
+  type: "rna" | "other-polymer" | "unknown" | (typeof NON_POLYMER_TYPES)[number];
+  selector: StructureSelector;
+  representation?: StateObjectSelector;
+}
 
-interface NonPolymerComponent {
-  type: string;
-  selector: ComponentSelector;
-  representation: StateObjectSelector | undefined;
+function isNonPolymer(component: ViewerComponent) {
+  return component.type !== "rna" && component.type !== "other-polymer";
 }
 
 interface StructureEntry {
   dataRef: string;
-  polymer: StructureSelector;
-  nonPolymer: NonPolymerComponent[];
-  representation: StateObjectSelector | undefined;
+  components: ViewerComponent[];
   representationType: RepresentationType;
   colorMode: ColorMode;
   color: number;
@@ -67,8 +63,17 @@ interface StructureEntry {
 }
 
 const IS_POLYMER = MS.core.rel.eq([MS.ammp("entityType"), "polymer"]);
-const POLYMER_EXPRESSION = MS.struct.generator.atomGroups({
+const IS_RNA = MS.core.logic.or([
+  MS.core.rel.eq([MS.ammp("entitySubtype"), "polyribonucleotide"]),
+  MS.core.str.match([MS.re("^(L-)?RNA ", "i"), MS.ammp("chemCompType")]),
+]);
+const RNA_EXPRESSION = MS.struct.generator.atomGroups({
   "entity-test": IS_POLYMER,
+  "residue-test": IS_RNA,
+});
+const OTHER_POLYMER_EXPRESSION = MS.struct.generator.atomGroups({
+  "entity-test": IS_POLYMER,
+  "residue-test": MS.core.logic.not([IS_RNA]),
 });
 const NON_POLYMER_EXPRESSION = MS.struct.generator.atomGroups({
   "entity-test": MS.core.logic.not([IS_POLYMER]),
@@ -155,10 +160,11 @@ export async function createMolstarViewer(
   };
 
   const applyVisibility = (entry: StructureEntry) => {
-    setHidden(entry.representation, !entry.visible);
-
-    for (const component of entry.nonPolymer) {
-      setHidden(component.representation, !entry.visible || !nonPolymerVisible);
+    for (const component of entry.components) {
+      setHidden(
+        component.representation,
+        !entry.visible || (isNonPolymer(component) && !nonPolymerVisible),
+      );
     }
   };
 
@@ -168,22 +174,17 @@ export async function createMolstarViewer(
     colorMode: ColorMode,
   ) => {
     const entry = getEntry(id);
-    const colors = colorProps(colorMode, entry.color);
-    entry.representation =
-      await plugin.builders.structure.representation.addRepresentation(
-        entry.polymer,
-        {
-          type: representationType,
-          typeParams: entry.isCoarse ? { excludeTypes: ["computed"] } : {},
-          ...colors,
-        },
-        { tag: `rnagrainy-${id}-representation` },
-      );
-    for (const component of entry.nonPolymer) {
+    for (const component of entry.components) {
       component.representation =
         await plugin.builders.structure.representation.addRepresentation(
           component.selector,
-          { type: "ball-and-stick", ...colors },
+          {
+            type: isNonPolymer(component) ? "ball-and-stick" : representationType,
+            typeParams: entry.isCoarse ? { excludeTypes: ["computed"] } : {},
+            ...(component.type === "rna"
+              ? colorProps(colorMode, entry.color)
+              : colorProps("uniform", 0xb8bec6)),
+          },
           { tag: `rnagrainy-${id}-${component.type}-representation` },
         );
     }
@@ -207,25 +208,38 @@ export async function createMolstarViewer(
       const rootStructure = await plugin.builders.structure.createStructure(model);
       const structure =
         await plugin.builders.structure.insertStructureProperties(rootStructure);
-      const polymer = input.isCoarse
-        ? undefined
-        : await plugin.builders.structure.tryCreateComponentFromExpression(
-            structure,
-            POLYMER_EXPRESSION,
-            "rnagrainy-polymer",
-            { label: "Polymer" },
-          );
+      const components: ViewerComponent[] = [];
+      if (input.isCoarse) {
+        components.push({ type: "rna", selector: structure });
+      } else {
+        const rna = await plugin.builders.structure.tryCreateComponentFromExpression(
+          structure,
+          RNA_EXPRESSION,
+          "rnagrainy-rna",
+          { label: "RNA" },
+        );
+        const other = await plugin.builders.structure.tryCreateComponentFromExpression(
+          structure,
+          OTHER_POLYMER_EXPRESSION,
+          "rnagrainy-other-polymer",
+          { label: "Other polymers" },
+        );
+        if (rna) components.push({ type: "rna", selector: rna });
+        if (other) components.push({ type: "other-polymer", selector: other });
+      }
 
-      const nonPolymerSource = polymer
-        ? await plugin.builders.structure.tryCreateComponentFromExpression(
-            structure,
-            NON_POLYMER_EXPRESSION,
-            "rnagrainy-non-polymer",
-            { label: "Non-polymer" },
-          )
-        : undefined;
+      const nonPolymerSource =
+        !input.isCoarse && components.length > 0
+          ? await plugin.builders.structure.tryCreateComponentFromExpression(
+              structure,
+              NON_POLYMER_EXPRESSION,
+              "rnagrainy-non-polymer",
+              { label: "Non-polymer" },
+            )
+          : undefined;
 
-      const nonPolymer: NonPolymerComponent[] = [];
+      if (!components.length)
+        components.push({ type: "other-polymer", selector: structure });
 
       if (nonPolymerSource) {
         for (const type of NON_POLYMER_TYPES) {
@@ -235,10 +249,9 @@ export async function createMolstarViewer(
           );
 
           if (selector) {
-            nonPolymer.push({
+            components.push({
               type,
               selector,
-              representation: undefined,
             });
           }
         }
@@ -252,19 +265,16 @@ export async function createMolstarViewer(
           );
 
         if (unknown) {
-          nonPolymer.push({
+          components.push({
             type: "unknown",
             selector: unknown,
-            representation: undefined,
           });
         }
       }
 
       entries.set(input.id, {
         dataRef: data.ref,
-        polymer: polymer ?? structure,
-        nonPolymer,
-        representation: undefined,
+        components,
         representationType: "ball-and-stick",
         colorMode: "uniform",
         color: input.color,
@@ -297,7 +307,9 @@ export async function createMolstarViewer(
 
   return {
     failedStructures,
-    hasNonPolymer: [...entries.values()].some((entry) => entry.nonPolymer.length > 0),
+    hasNonPolymer: [...entries.values()].some((entry) =>
+      entry.components.some(isNonPolymer),
+    ),
     async replaceStructure(input) {
       const previous = entries.get(input.id);
       const canvas = plugin.canvas3d;
