@@ -215,7 +215,7 @@ export function MoleculeEditor({
             <div
               role="menu"
               aria-label="Available beads"
-              className="absolute top-full left-0 z-50 mt-2 max-h-64 w-64 max-w-[calc(100vw-3.5rem)] overflow-auto rounded-md border border-line-soft bg-white p-1 shadow-lg lg:right-0 lg:left-auto"
+              className="absolute top-full left-0 z-50 mt-2 max-h-[min(60dvh,24rem)] w-64 max-w-[calc(100vw-3.5rem)] overflow-y-auto overscroll-contain rounded-md border border-line-soft bg-white p-1 shadow-lg"
             >
               {draft.beads.map((bead) => (
                 <div key={bead.key} role="none" className="flex items-center gap-1">
