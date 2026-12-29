@@ -47,7 +47,13 @@ def test_input_backbone(
     assert pair_key(source[0].num, chain.name, previous, chain[4]) not in links
 
 
-def test_explicit_reversed_o2_p_link(test_data_dir: Path) -> None:
+@pytest.mark.parametrize(
+    ("p_altloc", "o2_altloc", "connected"),
+    [("\0", "\0", True), ("A", "A", True), ("A", "C", False), ("C", "A", False)],
+)
+def test_explicit_reversed_o2_p_link(
+    test_data_dir: Path, p_altloc: str, o2_altloc: str, connected: bool
+) -> None:
     source = gemmi.read_structure(str(test_data_dir / "1EHZ.cif"))
     chain = source[0][0]
     previous, current = chain[2], chain[3]
@@ -60,13 +66,17 @@ def test_explicit_reversed_o2_p_link(test_data_dir: Path) -> None:
     connection = gemmi.Connection()
     connection.type = gemmi.ConnectionType.Covale
     connection.asu = gemmi.Asu.Same
-    for partner, residue, name in (
-        (connection.partner1, current, "P"),
-        (connection.partner2, previous, "O2'"),
+    for partner, residue, name, altloc in (
+        (connection.partner1, current, "P", p_altloc),
+        (connection.partner2, previous, "O2'", o2_altloc),
     ):
+        atom = residue.find_atom(name, "A")
+        assert atom is not None
+        atom.altloc = altloc
+        partner.altloc = altloc
         partner.chain_name = chain.name
         partner.res_id.name = residue.name
         partner.res_id.seqid = residue.seqid
         partner.atom_name = name
     source.connections.append(connection)
-    assert collect_backbone(source)[key] is None
+    assert (collect_backbone(source)[key] is None) == connected

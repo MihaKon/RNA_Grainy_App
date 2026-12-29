@@ -2,6 +2,8 @@ from itertools import pairwise
 
 from gemmi import MonLib, Residue, RKind, Structure, Topo, prepare_topology
 
+_SUPPORTED_ALTLOCS = ("\0", "A")
+
 ResidueId = tuple[str, str, str]
 Pair = tuple[int, str, ResidueId, ResidueId]
 Backbone = dict[Pair, str | None]
@@ -28,14 +30,23 @@ def _backbone_bond(topology: Topo, link: Topo.Link) -> bool:
         if (
             a.name in ("O3'", "O2'")
             and b.name == "P"
-            and a.altloc in ("\0", "A")
-            and b.altloc in ("\0", "A")
+            and a.altloc in _SUPPORTED_ALTLOCS
+            and b.altloc in _SUPPORTED_ALTLOCS
         ):
             return True
     return False
 
 
 def collect_backbone(structure: Structure) -> Backbone:
+    links = structure.connections
+    for i in reversed(range(len(links))):
+        link = links[i]
+        if (
+            link.partner1.altloc not in _SUPPORTED_ALTLOCS
+            or link.partner2.altloc not in _SUPPORTED_ALTLOCS
+        ):
+            del links[i]
+
     monlib = MonLib()
     connections: Backbone = {}
     for index, model in enumerate(structure):
