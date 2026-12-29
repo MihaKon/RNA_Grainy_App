@@ -50,6 +50,9 @@ def test_api_result_opens_in_another_tab_and_survives_reload(
             if _ == 0:
                 shared.reload()
         if preset_id == "1MNX":
+            expect(
+                shared.get_by_role("combobox", name="Model", exact=True)
+            ).to_have_count(0)
             indicator = shared.locator(".rnagrainy-model-indicator")
             expect(indicator).to_have_text("Model 1 / 13")
             shared.get_by_role("button", name="Next Model", exact=True).click()

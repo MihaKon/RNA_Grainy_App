@@ -1,6 +1,7 @@
 from pathlib import Path
 
 import pytest
+from anyio.from_thread import start_blocking_portal
 
 from app.exceptions import (
     FileProcessingError,
@@ -30,8 +31,15 @@ def test_setup_workspace_dir_rejects_invalid_uuid(
         WorkspaceManager.setup_workspace_dir(workspace_id)
 
 
-@pytest.mark.anyio
-async def test_create_file_writes_content(
+def create_file(workspace_id: str, content: str, filename: str) -> Path:
+    # Playwright's synchronous fixtures can keep an event loop active in the test thread.
+    with start_blocking_portal() as portal:
+        return portal.call(
+            WorkspaceManager.create_file, workspace_id, content, filename
+        )
+
+
+def test_create_file_writes_content(
     isolated_workspace_storage: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -46,15 +54,14 @@ async def test_create_file_writes_content(
         lambda: 10**12,
     )
 
-    result = await WorkspaceManager.create_file(workspace_id, content, filename)
+    result = create_file(workspace_id, content, filename)
 
     assert result == workspace_dir / filename
     assert result.is_file()
     assert result.read_text(encoding="utf-8") == content
 
 
-@pytest.mark.anyio
-async def test_create_file_rejects_insufficient_disk_space(
+def test_create_file_rejects_insufficient_disk_space(
     isolated_workspace_storage: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -74,11 +81,7 @@ async def test_create_file_rejects_insufficient_disk_space(
         FileProcessingError,
         match="enough disk space",
     ):
-        await WorkspaceManager.create_file(
-            workspace_id,
-            content,
-            filename,
-        )
+        create_file(workspace_id, content, filename)
 
     assert not (workspace_dir / filename).exists()
 

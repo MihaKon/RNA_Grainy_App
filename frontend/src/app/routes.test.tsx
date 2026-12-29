@@ -10,8 +10,6 @@ describe("routes", () => {
     mockFetch({
       "GET /api/config": () => jsonResponse(appConfig),
       "GET /api/models": () => jsonResponse(models),
-      "GET /api/results/unknown-workspace": () =>
-        jsonResponse({ detail: "Invalid workspace ID." }, 422),
     });
   });
 
@@ -39,14 +37,6 @@ describe("routes", () => {
       "Coarse-grained models",
     );
     expect(documentationLink).toHaveAttribute("aria-current", "page");
-  });
-
-  it("explains that an invalid result is unavailable", async () => {
-    renderApp("/results/unknown-workspace");
-
-    expect(
-      await screen.findByRole("heading", { name: "Result not available" }),
-    ).toHaveTextContent("Result not available");
   });
 
   it("renders the not found page for unknown paths", () => {

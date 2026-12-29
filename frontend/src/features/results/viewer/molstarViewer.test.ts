@@ -51,7 +51,13 @@ it("keeps proteins gray when coloring RNA by sequence in 2F8S", async () => {
     const protein = visible.find(
       (cell) => cell.obj?.data.sourceData.elementCount === 5864,
     );
-    expect(rna?.params?.values).toMatchObject({ colorTheme: { name: "sequence-id" } });
+    expect(rna?.params?.values).toMatchObject({
+      type: { name: "cartoon" },
+      colorTheme: {
+        name: "sequence-id",
+        params: { list: { kind: "interpolate", colors: [0xdc2626, 0x2563eb] } },
+      },
+    });
     expect(protein?.params?.values).toMatchObject({
       colorTheme: { name: "uniform", params: { value: 0xb8bec6 } },
     });

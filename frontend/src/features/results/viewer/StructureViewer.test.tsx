@@ -56,16 +56,6 @@ describe("StructureViewer", () => {
     expect(screen.getByRole("combobox", { name: "Representation" })).toBeDisabled();
   });
 
-  it("leaves multi-model navigation inside Molstar", async () => {
-    createMolstarViewer.mockResolvedValue(fakeViewer());
-    renderViewer();
-
-    expect(
-      await screen.findByRole("combobox", { name: "Representation" }),
-    ).toBeEnabled();
-    expect(screen.queryByRole("combobox", { name: "Model" })).not.toBeInTheDocument();
-  });
-
   it("hides water, ions and ligands until they are switched on", async () => {
     const setNonPolymerVisibility = vi.fn();
     createMolstarViewer.mockResolvedValue(
