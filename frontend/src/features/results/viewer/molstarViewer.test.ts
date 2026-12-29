@@ -57,6 +57,39 @@ it.each([
   20000,
 );
 
+it("keeps DNA gray inside an RNA chain", async () => {
+  const plugin = await createTestPlugin();
+  try {
+    const viewer = await createMolstarViewer(document.createElement("div"), [
+      {
+        id: "reference",
+        format: "pdb",
+        data: `ATOM      1  P     A A   1       0.000   0.000   0.000  1.00  0.00           P
+ATOM      2  P    DC A   2       5.000   0.000   0.000  1.00  0.00           P
+ATOM      3  P     U A   3      10.000   0.000   0.000  1.00  0.00           P
+END`,
+        color: 0x047857,
+        isCoarse: false,
+      },
+    ]);
+    await viewer.setColorMode("reference", "element-symbol");
+    const visible = plugin.state.data
+      .selectQ((q) => q.ofType(PluginStateObject.Molecule.Structure.Representation3D))
+      .filter((cell) => !cell.state.isHidden);
+    expect(visible).toHaveLength(2);
+    const dna = visible.find((cell) => cell.obj?.data.sourceData.elementCount === 1);
+    expect(dna?.params?.values).toMatchObject({
+      colorTheme: { name: "uniform", params: { value: 0xb8bec6 } },
+    });
+    const rna = visible.find((cell) => cell.obj?.data.sourceData.elementCount === 2);
+    expect(rna?.params?.values).toMatchObject({
+      colorTheme: { name: "element-symbol" },
+    });
+  } finally {
+    plugin.dispose();
+  }
+}, 20000);
+
 it("keeps proteins gray when coloring RNA by sequence in 2F8S", async () => {
   const plugin = await createTestPlugin();
   try {

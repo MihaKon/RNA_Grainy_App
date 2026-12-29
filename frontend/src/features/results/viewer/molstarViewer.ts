@@ -1,6 +1,7 @@
 import "molstar/build/viewer/molstar.css";
 import "./molstarOverrides.css";
 
+import { RNAComponentTypeNames } from "molstar/lib/mol-model/structure/model/types";
 import { PluginConfig } from "molstar/lib/mol-plugin/config";
 import type { BuiltInTrajectoryFormat } from "molstar/lib/mol-plugin-state/formats/trajectory";
 import { StructureSelectionQueries as Q } from "molstar/lib/mol-plugin-state/helpers/structure-selection-query";
@@ -64,9 +65,9 @@ interface StructureEntry {
 }
 
 const IS_POLYMER = MS.core.rel.eq([MS.ammp("entityType"), "polymer"]);
-const IS_RNA = MS.core.logic.or([
-  MS.core.rel.eq([MS.ammp("entitySubtype"), "polyribonucleotide"]),
-  MS.core.str.match([MS.re("^(L-)?RNA ", "i"), MS.ammp("chemCompType")]),
+const IS_RNA = MS.core.set.has([
+  MS.set(...RNAComponentTypeNames),
+  MS.ammp("chemCompType"),
 ]);
 const RNA_EXPRESSION = MS.struct.generator.atomGroups({
   "entity-test": IS_POLYMER,
