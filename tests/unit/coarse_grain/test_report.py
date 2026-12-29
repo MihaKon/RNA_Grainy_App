@@ -11,6 +11,11 @@ from app.coarse_grain.models import (
 )
 from app.coarse_grain.report import ConversionReportCollector
 from app.coarse_grain.residues import BASE_ATOMS
+from app.models.form import SupportedFormats
+from app.services.structure_serialization import (
+    coarse_structure_to_cif_string,
+    coarse_structure_to_pdb_string,
+)
 
 
 def source_structure(test_data_dir: Path) -> gemmi.Structure:
@@ -100,3 +105,46 @@ def test_input_break_is_reported_even_for_close_beads(
     )
     assert entry.reason and "No backbone connection" in entry.reason
     assert entry.distance < 8
+
+
+def test_shared_connectivity(test_data_dir: Path) -> None:
+    source = source_structure(test_data_dir)
+    second = source[0].clone()
+    second.num = 7
+    source.add_model(second)
+
+    def convert() -> tuple[set[tuple[int, int]], bool]:
+        collector = ConversionReportCollector(source)
+        cg = SimModel().get_coarse_grain_structure(source, collector)
+        pdb = gemmi.read_pdb_string(
+            coarse_structure_to_pdb_string(
+                cg, "test", "SimRNA", "", SupportedFormats.CIF
+            )
+        )
+        cif = gemmi.make_structure_from_block(
+            gemmi.cif.read_string(
+                coarse_structure_to_cif_string(cg, "SimRNA")
+            ).sole_block()
+        )
+        assert len(pdb) == len(cif) == 2
+        pairs = {(a, b) for a, bs in pdb.conect_map.items() for b in bs if a < b}
+        assert len(cif.connections) == len(pairs)
+        for group in pdb:
+            serials = {atom.serial for chain in group for res in chain for atom in res}
+            assert all(a in serials and b in serials for a, b in pairs)
+        assert sum(map(len, pdb.conect_map.values())) == 2 * len(pairs)
+        return pairs, collector.report.shared_connectivity_only
+
+    original, warning = convert()
+    assert original and not warning
+    oxygen = source[1][0][2].find_atom("O3'", "A")
+    assert oxygen is not None
+    oxygen.pos = gemmi.Position(100, 0, 0)
+    broken, warning = convert()
+    assert warning
+    assert broken < original
+    assert len(original - broken) == 1
+
+    del source[1][0][4]
+    shortened, warning = convert()
+    assert warning and shortened < broken

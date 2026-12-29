@@ -46,7 +46,16 @@ export function ConversionLog({
               structure remains unchanged.
             </p>
           )}
-          {report.residues.length === 0 && report.skipped_connections.length === 0 ? (
+          {report.shared_connectivity_only && (
+            <p className="mt-2 text-sm text-ink-2">
+              The selected models have different connectivity. Only connections shared
+              by all models are included. Process a model separately to keep all its
+              connections.
+            </p>
+          )}
+          {report.residues.length === 0 &&
+          report.skipped_connections.length === 0 &&
+          !report.shared_connectivity_only ? (
             <p className="mt-3 text-sm text-ink-2">
               No conversion issues or repairs reported.
             </p>

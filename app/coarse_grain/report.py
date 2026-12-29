@@ -32,6 +32,7 @@ class SkippedConnection(BaseModel):
 
 
 class ConversionReport(BaseModel):
+    shared_connectivity_only: bool = False
     created_beads: int = 0
     skipped_beads: int = 0
     skipped_residues: int = 0

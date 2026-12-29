@@ -135,6 +135,12 @@ export function DocumentationPage() {
                     between retained beads, including gaps caused by omitted residues.
                   </p>
                   <p>
+                    Multi-model structures share one set of CG connections. If the
+                    selected models differ, only connections present in all of them are
+                    exported. The conversion report flags this case. Process each model
+                    separately to preserve its individual connections.
+                  </p>
+                  <p>
                     The results page provides a downloadable conversion report with
                     counts across all selected models, modified-residue mappings,
                     missing and estimated atoms, created and skipped beads, and omitted
