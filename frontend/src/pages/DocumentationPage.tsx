@@ -125,8 +125,14 @@ export function DocumentationPage() {
                     To accommodate unphosphorylated 5′ ends, a completely absent
                     phosphate group in the first supported nucleotide of each chain is
                     not reconstructed. Partial or internal phosphate groups may be
-                    estimated. Inter-residue CG connections longer than 8 Å are omitted;
-                    this heuristic does not detect every structural break.
+                    estimated.
+                  </p>
+                  <p>
+                    RNAgrainy uses Gemmi to identify RNA backbone connections in each
+                    input model before estimating missing atoms. Adjacent residues are
+                    connected in the CG model only when the input topology includes an
+                    O3′–P or O2′–P bond between them. The conversion report lists gaps
+                    between retained beads, including gaps caused by omitted residues.
                   </p>
                   <p>
                     The results page provides a downloadable conversion report with

@@ -69,7 +69,8 @@ export function ConversionLog({
                 <div>
                   <h3 className="eyebrow">Skipped connections</h3>
                   <p className="mt-1 mb-3 text-xs text-ink-3">
-                    Connections longer than 8 Å were omitted. Their beads were retained.
+                    These bead pairs remain unconnected in the CG model. Both beads were
+                    retained.
                   </p>
                   <table
                     aria-label="Skipped connections"
@@ -84,7 +85,7 @@ export function ConversionLog({
                           Bead pair
                         </th>
                         <th scope="col" className="w-20 pb-2 text-right font-medium">
-                          Distance
+                          CG distance
                         </th>
                       </tr>
                     </thead>
@@ -101,6 +102,11 @@ export function ConversionLog({
                             <td className="py-3 pr-2 align-top font-mono text-xs wrap-anywhere text-ink">
                               {entry.source_residue}/{entry.source_bead} →{" "}
                               {entry.target_residue}/{entry.target_bead}
+                              {entry.reason && (
+                                <div className="mt-1 font-sans text-ink-3">
+                                  {entry.reason}
+                                </div>
+                              )}
                             </td>
                             <td className="py-3 text-right align-top font-mono text-xs whitespace-nowrap text-ink">
                               {entry.distance.toFixed(2)} Å

@@ -84,15 +84,19 @@ def test_terminal_phosphate_is_reported_without_repair(test_data_dir: Path) -> N
 
 
 @pytest.mark.parametrize("model_class", [SimModel, Nares2PModel])
-def test_overlong_connections_are_reported(
+def test_input_break_is_reported_even_for_close_beads(
     test_data_dir: Path, model_class: type[BaseCoarseGrainModel]
 ) -> None:
     source = source_structure(test_data_dir)
-    residue = source[0][0][9]
-    for atom in residue:
-        atom.pos = atom.pos + gemmi.Position(50, 0, 0)
+    oxygen = source[0][0][2].find_atom("O3'", "A")
+    assert oxygen is not None
+    oxygen.pos = oxygen.pos + gemmi.Position(50, 0, 0)
     collector = ConversionReportCollector(source)
     model_class().get_coarse_grain_structure(source, collector)
-    omitted = collector.report.skipped_connections
-    assert any(e.source_residue == "10" or e.target_residue == "10" for e in omitted)
-    assert all(e.distance > 8 for e in omitted)
+    entry = next(
+        e
+        for e in collector.report.skipped_connections
+        if e.source_residue == "3" and e.target_residue == "4"
+    )
+    assert entry.reason and "No backbone connection" in entry.reason
+    assert entry.distance < 8

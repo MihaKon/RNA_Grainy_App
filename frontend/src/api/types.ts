@@ -84,6 +84,7 @@ export interface SkippedConnection {
   source_bead: string;
   target_bead: string;
   distance: number;
+  reason?: string | null;
 }
 
 export interface ConversionReport {

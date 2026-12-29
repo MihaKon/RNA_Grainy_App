@@ -112,6 +112,10 @@ def test_atoms_outside_mapping_do_not_trigger_reconstruction(
 
 def test_nares_phosphate_uses_midpoint_of_corrected_sugar_centers() -> None:
     first, second = make_residue("C", 1), make_residue("C", 2)
+    oxygen = first.find_atom("O3'", "A")
+    phosphorus = second.find_atom("P", "A")
+    assert oxygen is not None and phosphorus is not None
+    oxygen.pos = phosphorus.pos + gemmi.Position(1.6, 0, 0)
     centers = [
         reference_center(r, SUGAR_RING, mass_weighted=False) for r in (first, second)
     ]
@@ -120,3 +124,16 @@ def test_nares_phosphate_uses_midpoint_of_corrected_sugar_centers() -> None:
     assert (bead.pos.x, bead.pos.y, bead.pos.z) == pytest.approx(
         tuple((a + b) / 2 for a, b in zip(*centers))
     )
+
+
+def test_nares_keeps_local_phosphate_across_break() -> None:
+    first, second = make_residue("C", 1), make_residue("C", 2)
+    oxygen = first.find_atom("O3'", "A")
+    assert oxygen is not None
+    oxygen.pos = gemmi.Position(100, 0, 0)
+    model = Nares2PModel()
+    isolated = model.get_coarse_grain_structure(make_structure(second))
+    output = model.get_coarse_grain_structure(make_structure(first, second))
+    expected = next(atom for atom in isolated[0][0][0] if atom.name == "P")
+    actual = next(atom for atom in output[0][0][1] if atom.name == "P")
+    assert actual.pos.dist(expected.pos) == pytest.approx(0.0)

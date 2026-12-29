@@ -28,6 +28,7 @@ class SkippedConnection(BaseModel):
     source_bead: str
     target_bead: str
     distance: float
+    reason: str | None = None
 
 
 class ConversionReport(BaseModel):
@@ -100,6 +101,7 @@ class ConversionReportCollector:
         tail: str,
         head: str,
         distance: float,
+        reason: str,
     ) -> None:
         self.report.skipped_connections.append(
             SkippedConnection(
@@ -110,5 +112,6 @@ class ConversionReportCollector:
                 source_bead=tail,
                 target_bead=head,
                 distance=distance,
+                reason=reason,
             )
         )
