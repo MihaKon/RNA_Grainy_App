@@ -21,6 +21,7 @@ export type ColorMode =
 
 export interface StructureInput {
   id: StructureId;
+  label?: string;
   data: string;
   format: BuiltInTrajectoryFormat;
   color: number;
@@ -196,7 +197,7 @@ export async function createMolstarViewer(
 
   const loadStructure = async (input: StructureInput) => {
     const data = await plugin.builders.data.rawData(
-      { data: input.data, label: input.id },
+      { data: input.data, label: input.label ?? input.id },
       { state: { isGhost: true } },
     );
     try {

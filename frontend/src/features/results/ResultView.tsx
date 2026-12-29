@@ -130,6 +130,7 @@ export function ResultView({ result }: { result: CoarseGrainResult }) {
                   <StructureViewer
                     structures={structures}
                     referenceFormat={result.reference_format}
+                    filename={result.filename}
                   />
                 ) : (
                   <ViewerPlaceholder />

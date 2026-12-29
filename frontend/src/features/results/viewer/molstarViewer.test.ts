@@ -26,6 +26,37 @@ async function createTestPlugin() {
   return plugin;
 }
 
+it.each([
+  ["rnacomposer_example1.pdb", "uploaded"],
+  ["1EHZ.pdb", "1EHZ"],
+  ["1EHZ.cif", "1EHZ"],
+])(
+  "uses the filename only when %s lacks an entry ID",
+  async (file, expected) => {
+    const plugin = await createTestPlugin();
+    try {
+      await createMolstarViewer(document.createElement("div"), [
+        {
+          id: "reference",
+          label: "uploaded",
+          data: readFileSync(
+            resolve(import.meta.dirname, "../../../../../tests/data", file),
+            "utf8",
+          ),
+          format: file.endsWith(".pdb") ? "pdb" : "mmcif",
+          color: 0x047857,
+          isCoarse: false,
+        },
+      ]);
+      const [model] = plugin.managers.structure.hierarchy.current.models;
+      expect(model?.cell.obj?.data.entry).toBe(expected);
+    } finally {
+      plugin.dispose();
+    }
+  },
+  20000,
+);
+
 it("keeps proteins gray when coloring RNA by sequence in 2F8S", async () => {
   const plugin = await createTestPlugin();
   try {

@@ -32,7 +32,9 @@ function fakeViewer(overrides: Partial<MolstarViewer> = {}): MolstarViewer {
 }
 
 function renderViewer() {
-  return render(<StructureViewer structures={structures} referenceFormat="mmcif" />);
+  return render(
+    <StructureViewer structures={structures} referenceFormat="mmcif" filename="1EHZ" />,
+  );
 }
 
 describe("StructureViewer", () => {
