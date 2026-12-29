@@ -1,10 +1,29 @@
-import { Download } from "lucide-react";
-import { useState } from "react";
+import { Check, Download, ListFilter, ListRestart } from "lucide-react";
+import { useMemo, useState } from "react";
 
 import type { ConversionReport, ResidueConversion } from "@/api/types";
 import { Button } from "@/components/ui/Button";
 import { cn } from "@/lib/cn";
 import { downloadTextFile } from "@/lib/download";
+
+type Filter =
+  | "estimated_atoms"
+  | "modified_residues"
+  | "skipped_beads"
+  | "skipped_residues"
+  | "skipped_connections";
+
+const residueFilters: Record<
+  Exclude<Filter, "skipped_connections">,
+  (entry: ResidueConversion) => boolean
+> = {
+  estimated_atoms: (entry) => entry.estimated_atoms.length > 0,
+  modified_residues: (entry) => entry.residue_name !== entry.canonical_name,
+  skipped_beads: (entry) => entry.skipped_beads.length > 0,
+  skipped_residues: (entry) => entry.status === "skipped",
+};
+
+const PAGE_SIZE = 50;
 
 export function ConversionLog({
   report,
@@ -13,7 +32,19 @@ export function ConversionLog({
   report: ConversionReport | null | undefined;
   filename: string;
 }) {
-  const [visibleCount, setVisibleCount] = useState(50);
+  const [filter, setFilter] = useState<Filter | null>(null);
+  const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
+  const residues = useMemo(() => {
+    if (!report || filter === "skipped_connections") return [];
+    return filter ? report.residues.filter(residueFilters[filter]) : report.residues;
+  }, [report, filter]);
+
+  const showConnections = filter === null || filter === "skipped_connections";
+
+  function changeFilter(next: Filter | null) {
+    setFilter(next === filter ? null : next);
+    setVisibleCount(PAGE_SIZE);
+  }
 
   return (
     <section
@@ -39,7 +70,7 @@ export function ConversionLog({
       </div>
       {report ? (
         <>
-          <ReportSummary report={report} />
+          <ReportSummary report={report} filter={filter} onFilter={changeFilter} />
           {report.estimated_atoms > 0 && (
             <p className="mt-2 text-sm text-ink-2">
               Estimated positions are approximations used for CG conversion. The input
@@ -51,12 +82,15 @@ export function ConversionLog({
               No conversion issues or repairs reported.
             </p>
           ) : (
-            <div className="mt-5 max-h-[32rem] space-y-5 overflow-y-auto overscroll-contain text-sm">
-              {report.residues.length > 0 && (
+            <div
+              key={filter ?? "all"}
+              className="mt-5 max-h-[32rem] space-y-5 overflow-y-auto overscroll-contain text-sm"
+            >
+              {residues.length > 0 && (
                 <div>
                   <h3 className="mb-2 eyebrow">Nucleotide details</h3>
                   <div className="space-y-2">
-                    {report.residues.slice(0, visibleCount).map((entry, index) => (
+                    {residues.slice(0, visibleCount).map((entry, index) => (
                       <ResidueLog
                         key={`${String(entry.model)}-${entry.chain}-${entry.residue_id}-${String(index)}`}
                         entry={entry}
@@ -65,7 +99,7 @@ export function ConversionLog({
                   </div>
                 </div>
               )}
-              {report.skipped_connections.length > 0 && (
+              {showConnections && report.skipped_connections.length > 0 && (
                 <div>
                   <h3 className="eyebrow">Skipped connections</h3>
                   <p className="mt-1 mb-3 text-xs text-ink-3">
@@ -113,13 +147,13 @@ export function ConversionLog({
               )}
             </div>
           )}
-          {(report.residues.length > visibleCount ||
-            report.skipped_connections.length > visibleCount) && (
+          {(residues.length > visibleCount ||
+            (showConnections && report.skipped_connections.length > visibleCount)) && (
             <Button
               variant="text"
               className="mt-3"
               onClick={() => {
-                setVisibleCount((count) => count + 50);
+                setVisibleCount((count) => count + PAGE_SIZE);
               }}
             >
               Show more entries
@@ -135,41 +169,95 @@ export function ConversionLog({
   );
 }
 
-function ReportSummary({ report }: { report: ConversionReport }) {
+function ReportSummary({
+  report,
+  filter,
+  onFilter,
+}: {
+  report: ConversionReport;
+  filter: Filter | null;
+  onFilter: (filter: Filter | null) => void;
+}) {
   const metrics = [
-    ["Created beads", report.created_beads, false],
-    ["Estimated atoms", report.estimated_atoms, false],
-    ["Mapped modifications", report.modified_residues, false],
-    ["Skipped beads", report.skipped_beads, true],
-    ["Skipped nucleotides", report.skipped_residues, true],
-    ["Skipped connections", report.skipped_connections.length, true],
+    ["Created beads", report.created_beads, null],
+    ["Estimated atoms", report.estimated_atoms, "estimated_atoms"],
+    ["Mapped modifications", report.modified_residues, "modified_residues"],
+    ["Skipped beads", report.skipped_beads, "skipped_beads"],
+    ["Skipped nucleotides", report.skipped_residues, "skipped_residues"],
+    ["Skipped connections", report.skipped_connections.length, "skipped_connections"],
   ] as const;
 
   return (
     <>
-      <p className="mt-3 text-xs text-ink-3">Totals across all selected input models</p>
-      <dl className="mt-3 grid grid-cols-2 gap-2">
-        {metrics.map(([label, count, omission]) => (
-          <div
-            key={label}
-            className={cn(
-              "flex min-w-0 flex-col-reverse gap-1 rounded border p-3",
-              omission && count > 0
-                ? "border-gold/60 bg-gold/10"
-                : "border-line-soft bg-surface",
-            )}
+      <div className="mt-3 flex min-h-6 flex-wrap items-center justify-between gap-2">
+        <p className="text-xs text-ink-3">Totals across all selected input models</p>
+        {filter && (
+          <Button
+            variant="text"
+            onClick={() => {
+              onFilter(null);
+            }}
           >
-            <dt className="text-xs text-ink-2">{label}</dt>
-            <dd
+            <ListRestart aria-hidden="true" className="size-4" />
+            Show all
+          </Button>
+        )}
+      </div>
+      <dl className="mt-3 grid grid-cols-2 gap-2">
+        {metrics.map(([label, count, category]) => {
+          const selected = category !== null && filter === category;
+          const enabled = category !== null && count > 0;
+          return (
+            <div
+              key={label}
               className={cn(
-                "font-mono text-xl tabular-nums",
-                count > 0 ? "text-ink" : "text-ink-3",
+                "relative flex min-w-0 flex-col-reverse gap-1 rounded border p-3",
+                selected
+                  ? "border-accent bg-accent/5 ring-1 ring-accent"
+                  : category?.startsWith("skipped") && count > 0
+                    ? "border-gold/60 bg-gold/10"
+                    : "border-line-soft bg-surface",
+                enabled && "transition-colors hover:border-accent",
               )}
             >
-              {count.toLocaleString("en-US")}
-            </dd>
-          </div>
-        ))}
+              <dt className="text-xs text-ink-2">
+                {label}
+                {enabled && (
+                  <Button
+                    variant="text"
+                    aria-label={`Filter by ${label}`}
+                    aria-pressed={selected}
+                    onClick={() => {
+                      onFilter(category);
+                    }}
+                    className="absolute inset-0 rounded"
+                  >
+                    {selected ? (
+                      <Check
+                        aria-hidden="true"
+                        className="absolute top-3 right-3 size-4"
+                      />
+                    ) : (
+                      <ListFilter
+                        aria-hidden="true"
+                        className="absolute top-3 right-3 size-4 text-ink-3"
+                      />
+                    )}
+                  </Button>
+                )}
+              </dt>
+              <dd
+                className={cn(
+                  "font-mono text-xl wrap-anywhere tabular-nums",
+                  enabled && "pr-5",
+                  count > 0 ? "text-ink" : "text-ink-3",
+                )}
+              >
+                {count.toLocaleString("en-US")}
+              </dd>
+            </div>
+          );
+        })}
       </dl>
     </>
   );
