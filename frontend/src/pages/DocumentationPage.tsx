@@ -95,23 +95,20 @@ export function DocumentationPage() {
                 </h2>
                 <div className="mt-4 space-y-3 text-sm text-ink-2">
                   <p>
-                    PDB and mmCIF inputs are processed for every selected input model
-                    and chain. Atoms without alternate-location labels and atoms in
-                    alternate location A are retained; other alternate locations are
-                    omitted.
+                    RNAgrainy processes each selected model and chain in a PDB or mmCIF
+                    file. The reference structure retains the original residue names and
+                    coordinates.
                   </p>
                   <p>
                     Modified nucleotides with a supported canonical parent in the input
                     metadata use that parent's CG definition. The CG residue name
-                    becomes A, C, G or U; the reference keeps the original name.
+                    becomes A, C, G or U.
                   </p>
                   <p>
                     Only missing atoms required by the selected CG model are estimated.
                     A canonical nucleotide template is fitted to the retained common
                     atoms, and the positions of missing atoms are taken from the fitted
-                    template. Existing coordinates are not moved. These estimates are
-                    approximate; no energy minimization or full geometry validation is
-                    performed.
+                    template. Existing coordinates are not moved.
                   </p>
                   <p>
                     Fitting requires at least three noncollinear reference atoms.
@@ -131,8 +128,8 @@ export function DocumentationPage() {
                     RNAgrainy uses Gemmi to identify RNA backbone connections in each
                     input model before estimating missing atoms. Adjacent residues are
                     connected in the CG model only when the input topology includes an
-                    O3′–P or O2′–P bond between them. The conversion report lists gaps
-                    between retained beads, including gaps caused by omitted residues.
+                    O3′–P or O2′–P bond between them and both required beads exist. The
+                    distance shown in the conversion report is for reference only.
                   </p>
                   <p>
                     Multi-model structures share one set of CG connections. If the
@@ -141,11 +138,28 @@ export function DocumentationPage() {
                     separately to preserve its individual connections.
                   </p>
                   <p>
-                    The results page provides a downloadable conversion report with
-                    counts across all selected models, modified-residue mappings,
-                    missing and estimated atoms, created and skipped beads, and omitted
-                    connections.
+                    The input atom count includes only RNA residues represented in the
+                    CG model. It uses the original atoms retained from the first
+                    selected input model. The downloadable conversion report covers all
+                    selected models and lists modified nucleotide mappings, missing and
+                    estimated atoms, created and skipped beads, and omitted connections.
                   </p>
+                  <h3 className="eyebrow">Known limitations</h3>
+                  <ul className="list-disc space-y-2 pl-5">
+                    <li>
+                      Before detecting backbone connections, RNAgrainy keeps only atoms
+                      with no alternate-location label or with label A. A position with
+                      only unsupported variants leaves a gap.
+                    </li>
+                    <li>
+                      Estimated coordinates are approximate. RNAgrainy does not perform
+                      energy minimization or validate the full input geometry.
+                    </li>
+                    <li>
+                      Mol* may omit a connection in mmCIF if its endpoints refer to
+                      different crystallographic symmetry operators.
+                    </li>
+                  </ul>
                 </div>
               </section>
               {models.map((model) => (
