@@ -22,6 +22,66 @@ def source_structure(test_data_dir: Path) -> gemmi.Structure:
     return gemmi.read_structure(str(test_data_dir / "1EHZ.cif"))
 
 
+@pytest.mark.parametrize("model_class", [SimModel, IFoldRNAModel])
+def test_alternate_residue_names_share_one_position(
+    test_data_dir: Path, model_class: type[BaseCoarseGrainModel]
+) -> None:
+    source = source_structure(test_data_dir)
+    model = model_class()
+    baseline = ConversionReportCollector(source)
+    expected = model.get_coarse_grain_structure(source, baseline)
+    chain = source[0][0]
+    original_name = chain[2].name
+    for atom in chain[2]:
+        atom.altloc = "A"
+    alternate = chain[2].clone()
+    alternate.name = "U" if original_name != "U" else "G"
+    for atom in alternate:
+        atom.altloc = "B"
+    chain.add_residue(alternate, 3)
+    before = source.make_mmcif_document().as_string()
+
+    collector = ConversionReportCollector(source)
+    actual = model.get_coarse_grain_structure(source, collector)
+    report = collector.report
+    assert (
+        actual.make_mmcif_document().as_string()
+        == expected.make_mmcif_document().as_string()
+    )
+    assert source.make_mmcif_document().as_string() == before
+    assert report.skipped_connections == baseline.report.skipped_connections
+    assert report.skipped_residues == baseline.report.skipped_residues
+    assert report.skipped_beads == baseline.report.skipped_beads
+    assert report.modified_residues == baseline.report.modified_residues
+    (entry,) = [r for r in report.residues if r.residue_id == "3"]
+    assert entry.residue_name == original_name
+    assert entry.ignored_altlocs == ["B"]
+
+
+def test_unsupported_position_does_not_bridge_close_neighbors(
+    test_data_dir: Path,
+) -> None:
+    source = source_structure(test_data_dir)
+    chain = source[0][0]
+    for atom in chain[2]:
+        atom.altloc = "B"
+    oxygen = chain[1].find_atom("O3'", "A")
+    phosphorus = chain[3].find_atom("P", "A")
+    assert oxygen is not None and phosphorus is not None
+    oxygen.pos = phosphorus.pos + gemmi.Position(1.6, 0, 0)
+    collector = ConversionReportCollector(source)
+    SimModel().get_coarse_grain_structure(source, collector)
+    report = collector.report
+    assert report.skipped_residues == 1
+    assert any(
+        e.source_residue == "2" and e.target_residue == "4"
+        for e in report.skipped_connections
+    )
+    (entry,) = [r for r in report.residues if r.residue_id == "3"]
+    assert entry.status == "skipped"
+    assert entry.ignored_altlocs == ["B"]
+
+
 @pytest.mark.parametrize("model_class", [SimModel, IFoldRNAModel, Nares2PModel])
 def test_reporting_preserves_output_and_counts_all_models(
     test_data_dir: Path, model_class: type[BaseCoarseGrainModel]

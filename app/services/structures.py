@@ -5,9 +5,9 @@ from gemmi import (
     read_pdb_string,
 )
 
-from app.coarse_grain.models import EMPTY_ALTLOC, PRIMARY_ATOM_ALTLOC
 from app.coarse_grain.parser import process_structure_with_coarse_grain_model
 from app.coarse_grain.report import ConversionReportCollector
+from app.coarse_grain.residues import SUPPORTED_ALTLOCS
 from app.exceptions import AppException
 from app.models.form import SupportedFormats
 
@@ -70,10 +70,7 @@ class StructureProcessor:
                 ):
                     continue
 
-                atom_count += sum(
-                    atom.altloc in (EMPTY_ALTLOC, PRIMARY_ATOM_ALTLOC)
-                    for atom in residue
-                )
+                atom_count += sum(atom.altloc in SUPPORTED_ALTLOCS for atom in residue)
 
         return atom_count
 

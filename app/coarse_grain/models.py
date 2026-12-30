@@ -48,8 +48,6 @@ from app.settings import COARSE_GRAIN_MODELS_DIR
 logger = logging.getLogger(__name__)
 
 ModifiedResidueKey = tuple[str, str, str]  # chain, seqid, residue name
-EMPTY_ALTLOC = "\x00"
-PRIMARY_ATOM_ALTLOC = "A"
 
 
 BondMap = dict[tuple[int, int], Connection]
@@ -247,7 +245,6 @@ class BaseCoarseGrainModel(ABC):
                         continue
 
                     entry = report.start(model.num, chain.name, res) if report else None
-                    self._filter_alternate_conformations(res)
 
                     required_atoms = set(
                         self.nucleotides_config[res.name]["allowed_atoms"]
@@ -283,16 +280,6 @@ class BaseCoarseGrainModel(ABC):
         structure.remove_empty_chains()
         structure.assign_serial_numbers(numbered_ter=False)
 
-    def _filter_alternate_conformations(self, residue: Residue) -> None:
-        for atom_id in range(len(residue) - 1, -1, -1):
-            if (
-                residue[atom_id].altloc != EMPTY_ALTLOC
-                and residue[atom_id].altloc != PRIMARY_ATOM_ALTLOC
-            ):
-                del residue[atom_id]
-                continue
-            residue[atom_id].altloc = EMPTY_ALTLOC
-
     def _filter_residue_atoms(
         self, residue: Residue, allowed_atom_names: list[str]
     ) -> None:
@@ -300,6 +287,8 @@ class BaseCoarseGrainModel(ABC):
         for atom_id in range(len(residue) - 1, -1, -1):
             if residue[atom_id].name not in keep_set:
                 del residue[atom_id]
+            else:
+                residue[atom_id].altloc = "\0"
 
     def _rebuild_connectivity(
         self,
@@ -538,6 +527,11 @@ class BaseCoarseGrainModel(ABC):
         is_first_residue: bool,
         report_entry: ResidueConversion | None = None,
     ) -> bool:
+        if not res:
+            if report_entry is not None:
+                report_entry.missing_atoms = sorted(required_atoms)
+            return False
+
         missing_atoms = check_residue_completeness(
             res,
             required_atoms,
@@ -612,7 +606,6 @@ class CalculateBeadModel(BaseCoarseGrainModel):
                         continue
 
                     entry = report.start(model.num, chain.name, res) if report else None
-                    self._filter_alternate_conformations(res)
                     required_atoms = get_required_atoms(
                         res.name,
                         self.nucleotides_config[res.name]["atom_centers"].values(),
@@ -741,6 +734,7 @@ class DynamicCoarseGrainModel(CalculateBeadModel):
 
                 if original_atom:
                     new_atom = original_atom.clone()
+                    new_atom.altloc = "\0"
                     new_atom.name = atom_name
                     res.add_atom(new_atom)
 

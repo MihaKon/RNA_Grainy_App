@@ -1,7 +1,12 @@
+from collections import defaultdict
 from typing import Literal
 
 from gemmi import Residue, Structure
 from pydantic import BaseModel, Field
+
+from app.coarse_grain.residues import SUPPORTED_ALTLOCS
+
+PositionKey = tuple[int, str, str, str, str]
 
 
 class ResidueConversion(BaseModel):
@@ -45,24 +50,42 @@ class ConversionReport(BaseModel):
 class ConversionReportCollector:
     def __init__(self, original: Structure) -> None:
         self.report = ConversionReport()
-        self.original_names = {
-            (model.num, chain.name, str(residue.seqid), residue.segment): residue.name
-            for model in original
-            for chain in model
-            for residue in chain
-        }
+        self._variants: dict[PositionKey, list[Residue]] = defaultdict(list)
+        for model in original:
+            for chain in model:
+                for residue in chain:
+                    key = (
+                        model.num,
+                        chain.name,
+                        str(residue.seqid),
+                        residue.segment,
+                        residue.subchain,
+                    )
+                    self._variants[key].append(residue)
 
     def start(self, model: int, chain: str, residue: Residue) -> ResidueConversion:
+        key = (model, chain, str(residue.seqid), residue.segment)
+        # Gemmi assigns subchains to PDB input on the working copy.
+        variants = (
+            self._variants.get((*key, residue.subchain)) or self._variants[(*key, "")]
+        )
+        original = next(
+            (r for r in variants if any(a.altloc in SUPPORTED_ALTLOCS for a in r)),
+            variants[-1],
+        )
         return ResidueConversion(
             model=model,
             chain=chain,
             residue_id=str(residue.seqid),
-            residue_name=self.original_names[
-                (model, chain, str(residue.seqid), residue.segment)
-            ],
+            residue_name=original.name,
             canonical_name=residue.name,
             ignored_altlocs=sorted(
-                {atom.altloc for atom in residue if atom.altloc not in ("\0", "A")}
+                {
+                    atom.altloc
+                    for variant in variants
+                    for atom in variant
+                    if atom.altloc not in SUPPORTED_ALTLOCS
+                }
             ),
         )
 
