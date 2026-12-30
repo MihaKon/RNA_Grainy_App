@@ -8,7 +8,7 @@ export function AtomMappingTable({ mapping }: { mapping: readonly ResidueMapping
       {groupMapping(mapping).map(({ residueType, residues, beads }) => (
         <section
           key={`${residueType}-${residues.join()}`}
-          className="rounded-md border border-line-soft"
+          className="@container rounded-md border border-line-soft"
         >
           <h4 className="flex items-baseline gap-2 border-b border-dashed border-line-soft px-4 py-2">
             <span className="text-sm font-medium text-ink">{residueType}</span>
@@ -21,7 +21,7 @@ export function AtomMappingTable({ mapping }: { mapping: readonly ResidueMapping
                   <th
                     key={heading}
                     scope="col"
-                    className="px-4 py-2 font-mono text-label font-normal tracking-[0.15em] whitespace-nowrap text-ink-3 uppercase"
+                    className="px-2 py-2 font-mono text-label font-normal tracking-[0.15em] whitespace-nowrap text-ink-3 uppercase @sm:px-4"
                   >
                     {heading}
                   </th>
@@ -34,9 +34,13 @@ export function AtomMappingTable({ mapping }: { mapping: readonly ResidueMapping
                   key={bead.bead_id}
                   className="border-b border-dashed border-line-soft last:border-b-0"
                 >
-                  <td className="px-4 py-2 font-mono text-accent">{bead.bead_id}</td>
-                  <td className="px-4 py-2 font-mono text-ink">{bead.bead}</td>
-                  <td className="px-4 py-2 text-ink-2">{bead.description}</td>
+                  <td className="px-2 py-2 font-mono text-accent @sm:px-4">
+                    {bead.bead_id}
+                  </td>
+                  <td className="px-2 py-2 font-mono text-ink @sm:px-4">{bead.bead}</td>
+                  <td className="px-2 py-2 wrap-anywhere text-ink-2 @sm:px-4">
+                    {bead.description}
+                  </td>
                 </tr>
               ))}
             </tbody>
