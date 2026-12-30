@@ -80,12 +80,15 @@ describe("ResultPage", () => {
     expect(screen.queryByRole("heading", { name: "1EHZ" })).not.toBeInTheDocument();
   });
 
-  it.each([404, 422])("explains an unavailable result for HTTP %s", async (status) => {
+  it.each([
+    [404, coarseGrainResult.workspace_id],
+    [422, "unknown-workspace"],
+  ] as const)("explains an unavailable result for HTTP %s", async (status, id) => {
     mockFetch({
-      [`GET ${metadataUrl}`]: () =>
+      [`GET /api/results/${id}`]: () =>
         jsonResponse({ detail: "Result unavailable." }, status),
     });
-    renderApp(path);
+    renderApp(`/results/${id}`);
 
     expect(
       await screen.findByRole("heading", { name: "Result not available" }),

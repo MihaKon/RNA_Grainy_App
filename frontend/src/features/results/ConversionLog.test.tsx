@@ -68,6 +68,56 @@ describe("ConversionLog", () => {
     ).toHaveTextContent("1");
   });
 
+  it("filters overlapping issues, switches to connections and restores the full report", async () => {
+    const user = userEvent.setup();
+    const entry = report.residues[0];
+    if (!entry) throw new Error("Missing report fixture.");
+    const repaired = {
+      ...entry,
+      residue_id: "12",
+      residue_name: "U",
+      status: "converted" as const,
+      missing_atoms: ["N1"],
+      estimated_atoms: ["N1"],
+      skipped_beads: [],
+      failures: {},
+    };
+    render(
+      <ConversionLog
+        report={{ ...report, estimated_atoms: 1, residues: [entry, repaired] }}
+        filename="mixed"
+      />,
+    );
+    const button = (label: string) =>
+      screen.getByRole("button", { name: `Filter by ${label}` });
+    const connections = () =>
+      screen.queryByRole("table", { name: "Skipped connections" });
+    await user.click(button("Estimated atoms"));
+    expect(button("Estimated atoms")).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByText("U 12")).toBeVisible();
+    expect(screen.queryByText("PSU 1533")).toBeNull();
+    expect(connections()).toBeNull();
+
+    for (const label of [
+      "Mapped modifications",
+      "Skipped beads",
+      "Skipped nucleotides",
+    ]) {
+      await user.click(button(label));
+      expect(screen.getByText("PSU 1533")).toBeVisible();
+      expect(screen.queryByText("U 12")).toBeNull();
+    }
+    await user.click(button("Skipped connections"));
+    expect(connections()).toBeVisible();
+    expect(screen.queryByText("PSU 1533")).toBeNull();
+    await user.keyboard("{Enter}");
+    expect(screen.getByText("U 12")).toBeVisible();
+    await user.click(button("Estimated atoms"));
+    await user.click(screen.getByRole("button", { name: "Show all" }));
+    expect(connections()).toBeVisible();
+    expect(screen.getByText("PSU 1533")).toBeVisible();
+  });
+
   it("limits initial rendering of large reports and reveals more entries", async () => {
     const user = userEvent.setup();
     const entry = report.residues[0];
@@ -87,5 +137,7 @@ describe("ConversionLog", () => {
     expect(
       screen.queryByRole("button", { name: "Show more entries" }),
     ).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Filter by Skipped beads" }));
+    expect(screen.queryByText("PSU 51")).toBeNull();
   });
 });

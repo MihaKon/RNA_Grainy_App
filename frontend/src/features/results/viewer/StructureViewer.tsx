@@ -17,6 +17,7 @@ import { STRUCTURE_COLORS } from "./structureColors";
 interface StructureViewerProps {
   structures: ResultStructures;
   referenceFormat: "mmcif" | "pdb";
+  filename: string;
 }
 
 const STRUCTURE_TOGGLES: readonly { id: StructureId; label: string; name: string }[] = [
@@ -34,7 +35,8 @@ const COLOR_MODES: readonly { mode: ColorMode; label: string }[] = [
   { mode: "uniform", label: "Single color" },
   { mode: "element-symbol", label: "Element" },
   { mode: "chain-id", label: "Chain" },
-  { mode: "residue-name", label: "Residue" },
+  { mode: "residue-name", label: "Residue type" },
+  { mode: "sequence-id", label: "Residue index" },
 ];
 
 type ViewerStatus = "loading" | "ready" | "unreadable" | "error";
@@ -45,7 +47,11 @@ const STATUS_MESSAGES: Record<Exclude<ViewerStatus, "ready">, string> = {
   error: "The structure viewer could not be started.",
 };
 
-export function StructureViewer({ structures, referenceFormat }: StructureViewerProps) {
+export function StructureViewer({
+  structures,
+  referenceFormat,
+  filename,
+}: StructureViewerProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const viewerRef = useRef<MolstarViewer | null>(null);
   const [status, setStatus] = useState<ViewerStatus>("loading");
@@ -73,6 +79,7 @@ export function StructureViewer({ structures, referenceFormat }: StructureViewer
     createMolstarViewer(target, [
       {
         id: "reference",
+        label: filename,
         data: structures.reference,
         format: referenceFormat,
         color: STRUCTURE_COLORS.reference,
@@ -113,7 +120,7 @@ export function StructureViewer({ structures, referenceFormat }: StructureViewer
       viewerRef.current = null;
       target.remove();
     };
-  }, [structures, referenceFormat]);
+  }, [structures, referenceFormat, filename]);
 
   const runViewerAction = async (action: (viewer: MolstarViewer) => Promise<void>) => {
     const viewer = viewerRef.current;

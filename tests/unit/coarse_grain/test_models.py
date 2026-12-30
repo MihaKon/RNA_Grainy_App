@@ -1,37 +1,17 @@
-import gemmi
+from gemmi import Structure
 
 from app.coarse_grain.models import CoarseGrainModelRegistry
 
 
-def test_coarse_grain_models_from_registry_execution(structure) -> None:  # type: ignore
-    failed_models = []
+def test_registered_models_produce_beads_without_changing_the_input(
+    structure: Structure,
+) -> None:
+    original = structure.make_mmcif_document().as_string()
+    assert CoarseGrainModelRegistry.registry
+    for name in sorted(CoarseGrainModelRegistry.registry):
+        model = CoarseGrainModelRegistry.get_model(name)()
+        result = model.get_coarse_grain_structure(structure)
 
-    for model_name in sorted(CoarseGrainModelRegistry.registry):
-        try:
-            cls = CoarseGrainModelRegistry.get_model(model_name)
-            model_instance = cls()
-
-            json_config = model_instance.read_json_model()
-            if not json_config:
-                failed_models.append(f"{model_name} (JSON Config returned empty)")
-                continue
-
-            input_struct = structure.clone()
-            cg_structure = model_instance.get_coarse_grain_structure(input_struct)
-
-            if cg_structure is None:
-                failed_models.append(f"{model_name} (Returned None)")
-            elif not isinstance(cg_structure, gemmi.Structure):
-                failed_models.append(
-                    f"{model_name} (Returned {type(cg_structure)}, expected gemmi.Structure)"
-                )
-
-        except Exception as e:
-            failed_models.append(f"{model_name} (Exception: {str(e)})")
-
-    if failed_models:
-        for failure in failed_models:
-            print(f"FAILED: {failure}")
-        assert not failed_models, (
-            f"{len(failed_models)} models failed to execute coarse graining."
-        )
+        assert len(result) == len(structure), name
+        assert all(m.count_atom_sites() > 0 for m in result), name
+        assert structure.make_mmcif_document().as_string() == original, name

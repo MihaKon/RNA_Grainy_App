@@ -26,14 +26,6 @@ def client() -> TestClient:
 
 
 @pytest.fixture
-def empty_file() -> BytesIO:
-    f = b"Hello World"
-    byte_stream_file = BytesIO(f)
-    byte_stream_file.name = "TestFileName.TestExtension"
-    return byte_stream_file
-
-
-@pytest.fixture
 def pdb_file() -> BytesIO:
     with open(TEST_DATA_DIR / "4GXY.pdb", "rb") as f:
         data = BytesIO(f.read())

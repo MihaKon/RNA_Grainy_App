@@ -60,8 +60,8 @@ def test_metadata_reads_do_not_extend_a_result(
     )
     assert original.status_code == 200
     result = original.json()
-    workspace = isolated_workspace_storage / result["workspace_id"]
-    modified_at = workspace.stat().st_mtime_ns
+    metadata = isolated_workspace_storage / result["workspace_id"] / "result.json"
+    modified_at = metadata.stat().st_mtime_ns
 
     for _ in range(2):
         response = client.get(f"/api/results/{result['workspace_id']}")
@@ -70,7 +70,7 @@ def test_metadata_reads_do_not_extend_a_result(
         assert response.headers["content-type"] == "application/json"
         assert response.headers["cache-control"] == "no-store"
 
-    assert workspace.stat().st_mtime_ns == modified_at
+    assert metadata.stat().st_mtime_ns == modified_at
 
 
 def test_metadata_write_failure_removes_the_incomplete_workspace(

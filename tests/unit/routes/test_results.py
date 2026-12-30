@@ -44,50 +44,16 @@ def result_workspace(isolated_workspace_storage: Path) -> ResultWorkspace:
         ("coarse", "pdb", "coarse.pdb"),
     ],
 )
-def test_get_result_file_returns_requested_file(
+def test_result_file_can_be_downloaded_repeatedly(
     client: TestClient,
     result_workspace: ResultWorkspace,
     file_type: str,
     file_format: str,
     filename: str,
 ) -> None:
-    response = client.get(
-        (f"/api/results/{result_workspace.workspace_id}/{file_type}"),
-        params={"file_format": file_format},
-    )
-
-    assert response.status_code == 200
-    assert response.content == result_workspace.contents[filename]
-    assert response.headers["content-type"] == "application/octet-stream"
-
-
-@pytest.mark.parametrize(
-    ("file_type", "file_format", "filename"),
-    [
-        ("reference", "pdb", "reference.pdb"),
-        ("reference", "mmcif", "reference.mmcif"),
-        ("coarse", "mmcif", "coarse.mmcif"),
-        ("coarse", "pdb", "coarse.pdb"),
-    ],
-)
-def test_get_result_file_returns_requested_file_multiple_times(
-    client: TestClient,
-    result_workspace: ResultWorkspace,
-    file_type: str,
-    file_format: str,
-    filename: str,
-) -> None:
-    first_response = client.get(
-        (f"/api/results/{result_workspace.workspace_id}/{file_type}"),
-        params={"file_format": file_format},
-    )
-
-    second_response = client.get(
-        (f"/api/results/{result_workspace.workspace_id}/{file_type}"),
-        params={"file_format": file_format},
-    )
-
-    for response in (first_response, second_response):
+    url = f"/api/results/{result_workspace.workspace_id}/{file_type}"
+    for _ in range(2):
+        response = client.get(url, params={"file_format": file_format})
         assert response.status_code == 200
         assert response.content == result_workspace.contents[filename]
         assert response.headers["content-type"] == "application/octet-stream"

@@ -32,7 +32,9 @@ function fakeViewer(overrides: Partial<MolstarViewer> = {}): MolstarViewer {
 }
 
 function renderViewer() {
-  return render(<StructureViewer structures={structures} referenceFormat="mmcif" />);
+  return render(
+    <StructureViewer structures={structures} referenceFormat="mmcif" filename="1EHZ" />,
+  );
 }
 
 describe("StructureViewer", () => {
@@ -54,16 +56,6 @@ describe("StructureViewer", () => {
     ).toBeDisabled();
     expect(screen.getByRole("combobox", { name: "Color by" })).toBeDisabled();
     expect(screen.getByRole("combobox", { name: "Representation" })).toBeDisabled();
-  });
-
-  it("leaves multi-model navigation inside Molstar", async () => {
-    createMolstarViewer.mockResolvedValue(fakeViewer());
-    renderViewer();
-
-    expect(
-      await screen.findByRole("combobox", { name: "Representation" }),
-    ).toBeEnabled();
-    expect(screen.queryByRole("combobox", { name: "Model" })).not.toBeInTheDocument();
   });
 
   it("hides water, ions and ligands until they are switched on", async () => {

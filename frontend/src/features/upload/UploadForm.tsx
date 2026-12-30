@@ -1,7 +1,7 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { ArrowRight, LoaderCircle } from "lucide-react";
 import { type ReactNode, type SubmitEvent, useId, useState } from "react";
-import { useNavigate } from "react-router";
+import { useLocation, useNavigate } from "react-router";
 
 import { getErrorMessage } from "@/api/client";
 import { coarseGrain, CUSTOM_MODEL_ID } from "@/api/coarseGrain";
@@ -92,7 +92,13 @@ interface UploadFormContentProps {
 function UploadFormContent({ config, models }: UploadFormContentProps) {
   const navigate = useNavigate();
   const modelLabelId = useId();
-  const [values, setValues] = useState(INITIAL_VALUES);
+  const location = useLocation();
+  const [values, setValues] = useState<UploadFormValues>(() => {
+    const state = location.state as Pick<UploadFormValues, "customModel"> | null;
+    return state?.customModel
+      ? { ...INITIAL_VALUES, modelId: CUSTOM_MODEL_ID, customModel: state.customModel }
+      : INITIAL_VALUES;
+  });
   const [submitAttempted, setSubmitAttempted] = useState(false);
   const mutation = useMutation({ mutationFn: coarseGrain });
 

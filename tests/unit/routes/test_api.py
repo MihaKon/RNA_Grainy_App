@@ -4,6 +4,7 @@ from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
+from gemmi import cif, make_structure_from_block
 from pytest_httpx import HTTPXMock
 
 from app.coarse_grain.models import CoarseGrainModelRegistry
@@ -148,20 +149,34 @@ class TestCoarseGrainPreset:
             assert download.status_code == 200
             assert download.content
 
-    def test_filters_models_and_chains(self, client: TestClient) -> None:
+    @pytest.mark.parametrize(
+        ("preset", "number", "chain"),
+        [("1MNX", 2, "A"), ("2F8S", 1, "D")],
+    )
+    def test_filters_models_and_chains(
+        self, client: TestClient, preset: str, number: int, chain: str
+    ) -> None:
         response = client.post(
             "/api/coarse-grain/preset",
             data={
-                "preset_id": "1EHZ",
+                "preset_id": preset,
                 "selected_model": "SimModel",
-                "models": "1",
-                "chains": "A",
+                "models": str(number),
+                "chains": chain,
             },
         )
 
         assert response.status_code == 200
-        assert response.json()["selected_models"] == [1]
-        assert response.json()["selected_chains"] == ["A"]
+        result = response.json()
+        assert result["selected_models"] == [number]
+        assert result["selected_chains"] == [chain]
+        for key in ("reference_url", "coarse_mmcif_url"):
+            download = client.get(result["files"][key])
+            assert download.status_code == 200
+            block = cif.read_string(download.text).sole_block()
+            structure = make_structure_from_block(block)
+            assert [model.num for model in structure] == [number]
+            assert [item.name for item in structure[0]] == [chain]
 
     @pytest.mark.parametrize(
         ("models", "detail"),
@@ -390,25 +405,66 @@ class TestCoarseGrainFile:
         assert reference.startswith("data_") is is_cif
         assert ("\nATOM  " in reference) is not is_cif
 
-    def test_unsupported_format_returns_json_error(
-        self, client: TestClient, empty_file: io.BytesIO
+    @pytest.mark.parametrize(
+        ("filename", "content", "detail"),
+        [
+            ("structure.txt", b"ATOM", "Unsupported file format."),
+            ("empty.pdb", b"", "Uploaded file is empty."),
+        ],
+    )
+    def test_invalid_upload_returns_json_error(
+        self, client: TestClient, filename: str, content: bytes, detail: str
     ) -> None:
         response = client.post(
             "/api/coarse-grain/file",
-            files={"file": (empty_file.name, empty_file, "text/plain")},
+            files={"file": (filename, content, "text/plain")},
             data={"selected_model": "SimModel"},
         )
 
         assert response.status_code == 422
-        assert response.json() == {"detail": "Unsupported file format."}
+        assert response.json() == {"detail": detail}
+
+    def test_missing_file_returns_json_error(self, client: TestClient) -> None:
+        response = client.post(
+            "/api/coarse-grain/file", data={"selected_model": "SimModel"}
+        )
+
+        assert response.status_code == 422
+        assert response.json() == {"detail": "Required: file"}
+
+    def test_missing_model_returns_json_error(self, client: TestClient) -> None:
+        response = client.post(
+            "/api/coarse-grain/file", files={"file": ("sample.pdb", b"ATOM")}
+        )
+
+        assert response.status_code == 422
+        assert response.json() == {"detail": "Required: selected_model"}
 
 
 class TestCoarseGrainRCSB:
-    def test_unknown_id_returns_json_error(
-        self, client: TestClient, httpx_mock: HTTPXMock
+    @pytest.mark.parametrize(
+        ("data", "missing"),
+        [
+            ({"selected_model": "SimModel"}, "rcsb_id"),
+            ({"rcsb_id": "4GXY"}, "selected_model"),
+        ],
+    )
+    def test_missing_field_returns_json_error(
+        self, client: TestClient, data: dict[str, str], missing: str
+    ) -> None:
+        response = client.post("/api/coarse-grain/rcsb", data=data)
+
+        assert response.status_code == 422
+        assert response.json() == {"detail": f"Required: {missing}"}
+
+    @pytest.mark.parametrize("status", [404, 502])
+    def test_fetch_failure_returns_json_error(
+        self, client: TestClient, httpx_mock: HTTPXMock, status: int
     ) -> None:
         httpx_mock.add_response(
-            url="https://files.rcsb.org/download/9XYZ.cif", status_code=404
+            method="GET",
+            url="https://files.rcsb.org/download/9XYZ.cif",
+            status_code=status,
         )
 
         response = client.post(
@@ -419,22 +475,26 @@ class TestCoarseGrainRCSB:
         assert response.status_code == 422
         assert response.json() == {"detail": "Could not fetch file for RCSB ID: 9XYZ"}
 
+    @pytest.mark.parametrize("rcsb_id", ["4GXY", "4gxy"])
     def test_valid_id_returns_result(
-        self, client: TestClient, httpx_mock: HTTPXMock, cif_file: io.BytesIO
+        self,
+        client: TestClient,
+        httpx_mock: HTTPXMock,
+        cif_file: io.BytesIO,
+        rcsb_id: str,
     ) -> None:
         httpx_mock.add_response(
+            method="GET",
             url="https://files.rcsb.org/download/4GXY.cif",
             text=cif_file.read().decode("utf-8"),
         )
 
         response = client.post(
             "/api/coarse-grain/rcsb",
-            data={"rcsb_id": "4gxy", "selected_model": "SimModel"},
+            data={"rcsb_id": rcsb_id, "selected_model": "SimModel"},
         )
 
         assert response.status_code == 200
-        assert response.json()["filename"] == "4GXY"
-        assert (
-            client.get(f"/api/results/{response.json()['workspace_id']}").json()
-            == response.json()
-        )
+        result = response.json()
+        assert result["filename"] == "4GXY"
+        assert client.get(f"/api/results/{result['workspace_id']}").json() == result

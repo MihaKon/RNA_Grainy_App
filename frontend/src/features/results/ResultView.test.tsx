@@ -2,8 +2,8 @@ import { act, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { ResultStructures } from "@/api/results";
-import { jsonResponse, mockFetch } from "@/test/fetchMock";
-import { coarseGrainResult } from "@/test/fixtures";
+import { jsonResponse, mockFetch, requestBody } from "@/test/fetchMock";
+import { appConfig, coarseGrainResult, models } from "@/test/fixtures";
 import { renderApp } from "@/test/renderApp";
 
 import { StructureViewer } from "./viewer/StructureViewer";
@@ -16,8 +16,9 @@ vi.mock("./viewer/StructureViewer", () => ({
 
 const { files } = coarseGrainResult;
 
-function mockResultFiles() {
+function mockResultFiles(routes: Parameters<typeof mockFetch>[0] = {}) {
   return mockFetch({
+    ...routes,
     [`GET ${files.reference_url}`]: () => new Response("reference"),
     [`GET ${files.coarse_mmcif_url}`]: () => new Response("coarse mmcif"),
     [`GET ${files.coarse_pdb_url ?? ""}`]: () => new Response("coarse pdb"),
@@ -71,6 +72,31 @@ describe("ResultView", () => {
     expect(within(report).getByText("1,821")).toBeInTheDocument();
     expect(within(report).getByText("310")).toBeInTheDocument();
     expect(within(report).getByText("82.98%")).toBeInTheDocument();
+  });
+
+  it("reuses the custom definition for another structure", async () => {
+    const definition = { model_name: "My RNA", connectivity: { intra_residue: [] } };
+    const fetchMock = mockResultFiles({
+      "GET /api/config": () => jsonResponse(appConfig),
+      "GET /api/models": () => jsonResponse(models),
+      "POST /api/coarse-grain/preset": () => jsonResponse(coarseGrainResult),
+    });
+    const { user } = renderResult({
+      ...coarseGrainResult,
+      model: { ...coarseGrainResult.model, id: "custom", name: definition.model_name },
+      custom_model: definition,
+    });
+    await user.click(
+      await screen.findByRole("link", { name: /Process another structure/ }),
+    );
+    expect(await screen.findByText("My RNA")).toBeVisible();
+    await user.click(screen.getByRole("tab", { name: "Use example" }));
+    await user.click(screen.getByRole("radio", { name: "1MNX" }));
+    await user.click(screen.getByRole("button", { name: "Submit" }));
+    await screen.findByText("Conversion summary");
+    const body = requestBody(fetchMock, "/api/coarse-grain/preset");
+    expect(body.get("selected_model")).toBe("custom");
+    expect(body.get("custom_model_data")).toBe(JSON.stringify(definition));
   });
 
   it("shares the current result from the results page", async () => {

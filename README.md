@@ -26,10 +26,10 @@ Different coarse-grained RNA models use different mapping strategies, resolution
 * **Structure import:** Support for PDB and PDBx/mmCIF files, as well as direct retrieval of structures from the RCSB PDB database using a PDB ID. Predefined example structures can also be selected.
 * **Coarse-grained model selection:** Selection of predefined RNA coarse-grained models described in the scientific literature.
 * **Chain and structure model selection:** Users can select specific chains and structural models from the input structure.
-* **Interactive visualization:** Comparison of the original all-atom structure and the generated coarse-grained representation using the Mol* molecular visualization library.
-* **Custom model creator:** Define custom coarse-grained representations, pseudoatom mappings, and connectivity rules through an interactive editor, or load an existing model configuration from JSON.
+* **Interactive visualization:** Compare the input structure and CG model in Mol*. Select **Residue index** for a red-to-blue gradient along each RNA chain. DNA, proteins, ions, ligands and water are shown in gray.
+* **Custom model creator:** Define bead mappings and connections in the editor or load a JSON file. Select **Process another structure** on the results page to reuse the current custom model.
 * **Structure export:** Generated coarse-grained structures can be exported in standard PDB and PDBx/mmCIF formats.
-* **Conversion report:** Inspect and download missing and estimated atoms, modified nucleotide mappings, created/skipped beads and omitted connections. The custom model JSON used for conversion can also be downloaded from the results page.
+* **Conversion report:** Select a category to filter entries or **Show all** to clear the filter. Download the full report and, for custom models, the model definition as JSON.
 * **Model documentation:** The application provides descriptions of supported coarse-grained models, atom mapping rules, and references to the original scientific literature.
 
 ## Supported Models

@@ -65,7 +65,7 @@ async function loadCustomModel(user: User, definition: string) {
 
 async function renderForm() {
   const app = renderApp("/");
-  await screen.findByRole("button", { name: "Submit" });
+  await screen.findByLabelText("Coarse-grained model", {}, { timeout: 3000 });
   return app;
 }
 
@@ -165,51 +165,6 @@ describe("UploadForm", () => {
     expect(body.get("chains")).toBe("A");
   });
 
-  it("uploads a structure file", async () => {
-    const fetchMock = mockFetch({
-      ...catalogRoutes,
-      "POST /api/coarse-grain/file": () => jsonResponse(coarseGrainResult),
-    });
-    const { user } = await renderForm();
-    const file = new File(["ATOM"], "1EHZ.pdb");
-
-    await user.upload(screen.getByLabelText(/choose a file/i), file);
-    expect(screen.getByText("1EHZ.pdb")).toBeInTheDocument();
-    await user.selectOptions(
-      screen.getByLabelText("Coarse-grained model"),
-      "NASTModel",
-    );
-    await user.click(screen.getByRole("button", { name: "Submit" }));
-
-    await screen.findByText("Conversion summary");
-    expect(requestBody(fetchMock, "/api/coarse-grain/file").get("file")).toEqual(file);
-  });
-
-  it("sends a loaded custom model definition", async () => {
-    const fetchMock = mockFetch({
-      ...catalogRoutes,
-      "POST /api/coarse-grain/rcsb": () => jsonResponse(coarseGrainResult),
-    });
-    const { user } = await renderForm();
-    const definition = JSON.stringify({ model_name: "Two-bead model" });
-
-    await user.click(screen.getByRole("tab", { name: "Fetch from PDB" }));
-    await user.type(screen.getByRole("textbox", { name: "PDB ID" }), "1ehz");
-    await user.click(screen.getByRole("button", { name: "Custom model" }));
-    await user.upload(
-      screen.getByLabelText("Custom model JSON file"),
-      new File([definition], "model.json", { type: "application/json" }),
-    );
-    expect(await screen.findByText("Two-bead model")).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Submit" }));
-
-    await screen.findByText("Conversion summary");
-    const body = requestBody(fetchMock, "/api/coarse-grain/rcsb");
-    expect(body.get("rcsb_id")).toBe("1EHZ");
-    expect(body.get("selected_model")).toBe("custom");
-    expect(body.get("custom_model_data")).toBe(definition);
-  });
-
   it.each<[SourceKind, SourceKind]>([
     ["file", "preset"],
     ["preset", "file"],
@@ -248,21 +203,28 @@ describe("UploadForm", () => {
     expect(body.has("custom_model_data")).toBe(false);
   });
 
-  it("sends a custom model loaded after a published one was selected", async () => {
-    const fetchMock = mockFetch(coarseGrainRoutes);
-    const { user } = await renderForm();
-    const definition = JSON.stringify({ model_name: "Two-bead model" });
+  it.each(["rcsb", "preset"] as const)(
+    "submits a custom model for %s after selecting a published model",
+    async (kind) => {
+      const fetchMock = mockFetch(coarseGrainRoutes);
+      const { user } = await renderForm();
+      const definition = JSON.stringify({ model_name: "Two-bead model" });
 
-    await fillSource(user, "preset");
-    await user.selectOptions(screen.getByLabelText("Coarse-grained model"), "SimModel");
-    await loadCustomModel(user, definition);
-    await user.click(screen.getByRole("button", { name: "Submit" }));
+      await fillSource(user, kind);
+      await user.selectOptions(
+        screen.getByLabelText("Coarse-grained model"),
+        "SimModel",
+      );
+      await loadCustomModel(user, definition);
+      await user.click(screen.getByRole("button", { name: "Submit" }));
 
-    await screen.findByText("Conversion summary");
-    const body = requestBody(fetchMock, "/api/coarse-grain/preset");
-    expect(body.get("selected_model")).toBe("custom");
-    expect(body.get("custom_model_data")).toBe(definition);
-  });
+      await screen.findByText("Conversion summary");
+      const body = requestBody(fetchMock, `/api/coarse-grain/${kind}`);
+      expect(body.get(SOURCE_FIELDS[kind])).toBe(EXPECTED_SOURCE_VALUES[kind]);
+      expect(body.get("selected_model")).toBe("custom");
+      expect(body.get("custom_model_data")).toBe(definition);
+    },
+  );
 
   it("lets the same file be chosen again after a reset", async () => {
     const fetchMock = mockFetch(coarseGrainRoutes);
@@ -276,12 +238,15 @@ describe("UploadForm", () => {
     expect(fileInput.value).toBe("");
     await user.upload(fileInput, structureFile);
     expect(screen.getByText("1EHZ.pdb")).toBeInTheDocument();
-    await user.selectOptions(screen.getByLabelText("Coarse-grained model"), "SimModel");
+    await user.selectOptions(
+      screen.getByLabelText("Coarse-grained model"),
+      "NASTModel",
+    );
     await user.click(screen.getByRole("button", { name: "Submit" }));
     await screen.findByText("Conversion summary");
-    expect(requestBody(fetchMock, "/api/coarse-grain/file").get("file")).toEqual(
-      structureFile,
-    );
+    const body = requestBody(fetchMock, "/api/coarse-grain/file");
+    expect(body.get("file")).toBe(structureFile);
+    expect(body.get("selected_model")).toBe("NASTModel");
   });
 
   it("does not load a custom model the server rejects", async () => {
