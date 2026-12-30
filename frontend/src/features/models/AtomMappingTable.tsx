@@ -21,7 +21,7 @@ export function AtomMappingTable({ mapping }: { mapping: readonly ResidueMapping
                   <th
                     key={heading}
                     scope="col"
-                    className="px-4 py-2 font-mono text-label font-normal tracking-[0.15em] text-ink-3 uppercase"
+                    className="px-4 py-2 font-mono text-label font-normal tracking-[0.15em] whitespace-nowrap text-ink-3 uppercase"
                   >
                     {heading}
                   </th>

@@ -84,7 +84,7 @@ export function ConversionLog({
           ) : (
             <div
               key={filter ?? "all"}
-              className="mt-5 max-h-[32rem] space-y-5 overflow-y-auto overscroll-contain text-sm"
+              className="mt-5 max-h-[32rem] space-y-5 overflow-y-auto overscroll-contain pr-3 text-sm"
             >
               {residues.length > 0 && (
                 <div>
