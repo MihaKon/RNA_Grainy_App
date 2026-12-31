@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 600">
+  <defs>
+    <radialGradient id="point" cx="32%" cy="28%" r="70%">
+      <stop stop-color="#fff"/>
+      <stop offset="0.5" stop-color="#86d5ff"/>
+      <stop offset="1" stop-color="#2581c8"/>
+    </radialGradient>
+    <g id="axes">
+      <path d="M20 0H50M0 -20V-50" fill="none" stroke="#2867b8" stroke-width="5"/>
+      <path d="M50 0L0 -50" stroke="#2867b8" stroke-width="3" stroke-dasharray="6 4"/>
+      <g fill="url(#point)" stroke="#276bad" stroke-width="1.5">
+        <circle cx="50" r="10"/>
+        <circle cy="-50" r="10"/>
+      </g>
+    </g>
+  </defs>
+  <use href="#axes" transform="translate(416 200) rotate(-60)"/>
+  <use href="#axes" transform="translate(494 360) rotate(20) scale(1.13)"/>
+</svg>

@@ -37,7 +37,7 @@ Different coarse-grained RNA models use different mapping strategies, resolution
 RNAgrainy currently supports the following predefined coarse-grained RNA models:
 
 `NAST` · `YUP` · `Nares-2P` · `VFold` · `FebRNA` · `iFoldRNA` ·
-`TopRNA` · `isRNA1` · `isRNA2` · `RNA-JP` · `SimRNA` · `HiRE-RNA`
+`TopRNA` · `isRNA1` · `isRNA2` · `RNA-JP` · `SimRNA` · `SPQR` · `HiRE-RNA`
 
 Detailed descriptions, mapping rules, and references are available in the
 [model documentation](https://rnagrainy.cs.put.poznan.pl/documentation/).

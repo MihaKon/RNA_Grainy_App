@@ -22,8 +22,10 @@ from gemmi import (
 )
 
 from app.coarse_grain.geometry import (
+    InvalidBeadGeometry,
     calculate_center_of_mass,
     calculate_geometric_center,
+    calculate_spqr_positions,
 )
 from app.coarse_grain.report import ConversionReportCollector, ResidueConversion
 from app.coarse_grain.residue_fixer import (
@@ -561,27 +563,19 @@ class CalculateBeadModel(BaseCoarseGrainModel):
                         self.nucleotides_config[res.name]["atom_centers"].values(),
                     )
 
-                    if not self._reconstruct_missing_atoms(
+                    converted = self._reconstruct_missing_atoms(
                         res,
                         required_atoms,
                         is_first_residue=res_id == first_residue_id,
                         report_entry=entry,
-                    ):
-                        if report and entry:
-                            report.finish(
-                                entry,
-                                res,
-                                list(
-                                    self.nucleotides_config[res.name][
-                                        "bead_names"
-                                    ].values()
-                                ),
-                                skipped=True,
-                            )
-                        del chain[res_id]
-                        continue
-
-                    self._get_residue_with_beads(res)
+                    )
+                    if converted:
+                        try:
+                            self._get_residue_with_beads(res)
+                        except InvalidBeadGeometry as exc:
+                            converted = False
+                            if entry:
+                                entry.failures["geometry"] = str(exc)
                     if report and entry:
                         report.finish(
                             entry,
@@ -589,7 +583,10 @@ class CalculateBeadModel(BaseCoarseGrainModel):
                             list(
                                 self.nucleotides_config[res.name]["bead_names"].values()
                             ),
+                            skipped=not converted,
                         )
+                    if not converted:
+                        del chain[res_id]
 
         structure.remove_empty_chains()
         structure.assign_serial_numbers(numbered_ter=True)
@@ -708,6 +705,31 @@ class DynamicCoarseGrainModel(CalculateBeadModel):
 class SimModel(BaseCoarseGrainModel):
     name_verbose: str = "SimRNA"
     JSON_model_file: pathlib.Path = COARSE_GRAIN_MODELS_DIR / "simrna.json"
+
+
+@CoarseGrainModelRegistry.register
+class SPQRModel(GeometricCenterModel):
+    name_verbose = "SPQR"
+    JSON_model_file = COARSE_GRAIN_MODELS_DIR / "spqr.json"
+
+    def _get_residue_with_beads(self, res: Residue) -> Residue:
+        config = self.nucleotides_config[res.name]
+        center = self.center_calculator(res, config["atom_centers"]["A3"])
+        if center is None:
+            raise InvalidBeadGeometry("Cannot determine the center of the base.")
+        positions = calculate_spqr_positions(res, center)
+        original = res.clone()
+        for i in reversed(range(len(res))):
+            del res[i]
+        for name in config["bead_names"].values():
+            if name not in positions:
+                continue
+            atom = Atom()
+            atom.name = name
+            atom.element = Element("P" if name == "PHOS" else "C")
+            atom.pos = positions[name]
+            res.add_atom(atom)
+        return original
 
 
 @CoarseGrainModelRegistry.register
