@@ -13,7 +13,7 @@ export function ModelDescription({ model }: { model: ModelDocumentation }) {
 
   return (
     <div className="flex flex-col gap-4">
-      <p className="text-sm text-ink-2">
+      <p className="text-sm whitespace-pre-line text-ink-2">
         {model.description.split(CITATION_MARKER).map((part, index) => {
           const url = citationUrls.get(part);
           return url ? (
