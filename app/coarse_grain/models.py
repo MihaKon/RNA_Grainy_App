@@ -21,6 +21,7 @@ from gemmi import (
     Structure,
 )
 
+from app.coarse_grain.backbone import Backbone, collect_backbone, pair_key
 from app.coarse_grain.geometry import (
     calculate_center_of_mass,
     calculate_geometric_center,
@@ -37,15 +38,44 @@ from app.coarse_grain.residues import (
     get_required_atoms,
     normalize_atom_name,
 )
-from app.exceptions import InvalidModelParametersError, ModelLoadingError
+from app.exceptions import (
+    FileProcessingError,
+    InvalidModelParametersError,
+    ModelLoadingError,
+)
 from app.settings import COARSE_GRAIN_MODELS_DIR
 
 logger = logging.getLogger(__name__)
 
 ModifiedResidueKey = tuple[str, str, str]  # chain, seqid, residue name
-EMPTY_ALTLOC = "\x00"
-PRIMARY_ATOM_ALTLOC = "A"
-MAX_INTER_RESIDUE_DISTANCE = 8.0
+
+
+BondMap = dict[tuple[int, int], Connection]
+
+
+def _store_bond(
+    bonds: BondMap, connection: Connection, first: Atom, second: Atom
+) -> None:
+    a, b = first.serial, second.serial
+    key = (a, b) if a < b else (b, a)
+    bonds.setdefault(key, connection)
+
+
+def _align_serials(structure: Structure) -> None:
+    serials: dict[tuple[str, ...], int] = {}
+    for model in structure:
+        seen: set[int] = set()
+        for chain in model:
+            for res in chain:
+                key = (chain.name, str(res.seqid), res.segment, res.name)
+                for atom in res:
+                    serial = serials.setdefault((*key, atom.name), len(serials) + 1)
+                    if serial in seen:
+                        raise FileProcessingError(
+                            "Duplicate bead identifier in the same model."
+                        )
+                    seen.add(serial)
+                    atom.serial = serial
 
 
 class CoarseGrainModelRegistry:
@@ -150,15 +180,17 @@ class BaseCoarseGrainModel(ABC):
         report: ConversionReportCollector | None = None,
     ) -> Structure:
         coarse_structure = original_structure.clone()
-        coarse_structure.connections = ConnectionList()
-        coarse_structure.clear_conect()
-
         coarse_structure.setup_entities()
         coarse_structure.assign_label_seq_id(force=True)
+        self._remove_non_rna_chains(coarse_structure)
+        backbone = collect_backbone(coarse_structure)
+
+        coarse_structure.connections = ConnectionList()
+        coarse_structure.clear_conect()
         self._handle_modified_residues_as_their_parents(coarse_structure)
 
         self._filter_atoms(coarse_structure, report)
-        self._rebuild_connectivity(coarse_structure, report)
+        self._rebuild_connectivity(coarse_structure, backbone, report)
         self._rebuild_polymer_metadata(coarse_structure)
 
         return coarse_structure
@@ -170,6 +202,21 @@ class BaseCoarseGrainModel(ABC):
             raise InvalidModelParametersError(
                 f"Bead ID '{bead_id}' not found for residue '{res_name}' in model '{self.name_verbose}'."
             )
+
+    def _remove_non_rna_chains(self, structure: Structure) -> None:
+        parents = self._get_modified_residue_parents(structure)
+        for model in structure:
+            for index in reversed(range(len(model))):
+                chain = model[index]
+                if not any(
+                    self._should_keep_residue(res)
+                    or (
+                        res.entity_type != EntityType.NonPolymer
+                        and (chain.name, str(res.seqid), res.name) in parents
+                    )
+                    for res in chain
+                ):
+                    del model[index]
 
     def _should_keep_residue(self, residue: Residue) -> bool:
         return (
@@ -198,7 +245,6 @@ class BaseCoarseGrainModel(ABC):
                         continue
 
                     entry = report.start(model.num, chain.name, res) if report else None
-                    self._filter_alternate_conformations(res)
 
                     required_atoms = set(
                         self.nucleotides_config[res.name]["allowed_atoms"]
@@ -234,16 +280,6 @@ class BaseCoarseGrainModel(ABC):
         structure.remove_empty_chains()
         structure.assign_serial_numbers(numbered_ter=False)
 
-    def _filter_alternate_conformations(self, residue: Residue) -> None:
-        for atom_id in range(len(residue) - 1, -1, -1):
-            if (
-                residue[atom_id].altloc != EMPTY_ALTLOC
-                and residue[atom_id].altloc != PRIMARY_ATOM_ALTLOC
-            ):
-                del residue[atom_id]
-                continue
-            residue[atom_id].altloc = EMPTY_ALTLOC
-
     def _filter_residue_atoms(
         self, residue: Residue, allowed_atom_names: list[str]
     ) -> None:
@@ -251,46 +287,59 @@ class BaseCoarseGrainModel(ABC):
         for atom_id in range(len(residue) - 1, -1, -1):
             if residue[atom_id].name not in keep_set:
                 del residue[atom_id]
+            else:
+                residue[atom_id].altloc = "\0"
 
     def _rebuild_connectivity(
-        self, structure: Structure, report: ConversionReportCollector | None = None
+        self,
+        structure: Structure,
+        backbone: Backbone,
+        report: ConversionReportCollector | None = None,
     ) -> None:
         intra_rules, inter_rule = self.connectivity_rules
+        if len(structure) > 1:
+            _align_serials(structure)
 
+        shared: BondMap | None = None
         for model in structure:
+            current: BondMap = {}
             for chain in model:
                 self._connect_chain_residues(
-                    structure,
+                    current,
                     chain,
                     intra_rules,
                     inter_rule,
+                    backbone=backbone,
                     report=report,
                     model_number=model.num,
                 )
 
-        for number, connection in enumerate(structure.connections, start=1):
-            connection.name = f"{number}"
+            if shared is None:
+                shared = current
+            elif shared.keys() != current.keys():
+                if report is not None:
+                    report.report.shared_connectivity_only = True
+                for key in shared.keys() - current.keys():
+                    del shared[key]
 
-    def _are_residues_consecutive(
-        self, prev_res: Residue | None, res: Residue | None
-    ) -> bool:
-        return (
-            res is not None
-            and prev_res is not None
-            and prev_res.label_seq is not None
-            and res.label_seq is not None
-            and res.label_seq == prev_res.label_seq + 1
-        )
+        if shared is None:
+            return
+
+        for number, ((a, b), connection) in enumerate(shared.items(), start=1):
+            connection.name = str(number)
+            structure.connections.append(connection)
+            structure.add_conect(a, b, order=1)
 
     def _connect_chain_residues(
         self,
-        structure: Structure,
+        bonds: BondMap,
         chain: Chain,
         intra_rules: list,
         inter_rule: dict,
         *,
+        backbone: Backbone,
+        model_number: int,
         report: ConversionReportCollector | None = None,
-        model_number: int = 1,
     ) -> None:
         prev_res = None
 
@@ -300,22 +349,23 @@ class BaseCoarseGrainModel(ABC):
                 continue
 
             if intra_rules:
-                self._add_intra_residue_connections(
-                    structure, res, intra_rules, chain.name
-                )
+                self._add_intra_residue_connections(bonds, res, intra_rules, chain.name)
 
             if (
                 prev_res is not None
-                and self._are_residues_consecutive(prev_res, res)
                 and inter_rule.get("tail")
                 and inter_rule.get("head")
             ):
+                key = pair_key(model_number, chain.name, prev_res, res)
                 self._add_inter_residue_connection(
-                    structure,
+                    bonds,
                     prev_res,
                     res,
                     inter_rule,
                     chain.name,
+                    skip_reason=backbone.get(
+                        key, "These residues were not adjacent in the input structure."
+                    ),
                     report=report,
                     model_number=model_number,
                 )
@@ -323,7 +373,7 @@ class BaseCoarseGrainModel(ABC):
             prev_res = res
 
     def _add_intra_residue_connections(
-        self, structure: Structure, res: Residue, intra_rules: list, chain_name: str
+        self, bonds: BondMap, res: Residue, intra_rules: list, chain_name: str
     ) -> None:
         current_atoms = {atom.name: atom for atom in res}
 
@@ -337,26 +387,22 @@ class BaseCoarseGrainModel(ABC):
                     res,
                     current_atoms[atom_b_name],
                     chain_name,
-                    True,
                 )
-                structure.connections.append(conn)
-                structure.add_conect(
-                    current_atoms[atom_a_name].serial,
-                    current_atoms[atom_b_name].serial,
-                    order=1,
+                _store_bond(
+                    bonds, conn, current_atoms[atom_a_name], current_atoms[atom_b_name]
                 )
-                continue
 
     def _add_inter_residue_connection(
         self,
-        structure: Structure,
+        bonds: BondMap,
         prev_res: Residue,
         curr_res: Residue,
         inter_rule: dict[str, str],
         chain_name: str,
         *,
-        report: ConversionReportCollector | None = None,
-        model_number: int = 1,
+        skip_reason: str | None,
+        report: ConversionReportCollector | None,
+        model_number: int,
     ) -> None:
         tail_atom_name = self._get_bead_name_for_bead_id(
             prev_res.name, inter_rule["tail"]
@@ -371,14 +417,12 @@ class BaseCoarseGrainModel(ABC):
         if tail_atom is None or head_atom is None:
             return
 
-        distance = tail_atom.pos.dist(head_atom.pos)
-        if distance <= MAX_INTER_RESIDUE_DISTANCE:
+        if skip_reason is None:
             conn = self._create_connection(
                 prev_res, tail_atom, curr_res, head_atom, chain_name
             )
-            structure.connections.append(conn)
-            structure.add_conect(tail_atom.serial, head_atom.serial, order=1)
-        elif report is not None and distance > MAX_INTER_RESIDUE_DISTANCE:
+            _store_bond(bonds, conn, tail_atom, head_atom)
+        elif report is not None:
             report.record_skipped_connection(
                 model_number,
                 chain_name,
@@ -386,7 +430,8 @@ class BaseCoarseGrainModel(ABC):
                 curr_res,
                 tail_atom_name,
                 head_atom_name,
-                distance,
+                tail_atom.pos.dist(head_atom.pos),
+                skip_reason,
             )
 
     def _create_connection(
@@ -396,7 +441,6 @@ class BaseCoarseGrainModel(ABC):
         res2: Residue,
         atom2: Atom,
         chain_name: str,
-        is_intra: bool = False,
     ) -> Connection:
         conn = Connection()
         conn.type = ConnectionType.Covale
@@ -412,9 +456,7 @@ class BaseCoarseGrainModel(ABC):
         conn.partner2.res_id.segment = res2.segment
         conn.partner2.res_id.seqid = res2.seqid
 
-        if is_intra:
-            conn.asu = Asu.Same
-
+        conn.asu = Asu.Same
         return conn
 
     def _rebuild_polymer_metadata(self, structure: Structure) -> None:
@@ -481,6 +523,11 @@ class BaseCoarseGrainModel(ABC):
         is_first_residue: bool,
         report_entry: ResidueConversion | None = None,
     ) -> bool:
+        if not res:
+            if report_entry is not None:
+                report_entry.missing_atoms = sorted(required_atoms)
+            return False
+
         missing_atoms = check_residue_completeness(
             res,
             required_atoms,
@@ -555,7 +602,6 @@ class CalculateBeadModel(BaseCoarseGrainModel):
                         continue
 
                     entry = report.start(model.num, chain.name, res) if report else None
-                    self._filter_alternate_conformations(res)
                     required_atoms = get_required_atoms(
                         res.name,
                         self.nucleotides_config[res.name]["atom_centers"].values(),
@@ -684,6 +730,7 @@ class DynamicCoarseGrainModel(CalculateBeadModel):
 
                 if original_atom:
                     new_atom = original_atom.clone()
+                    new_atom.altloc = "\0"
                     new_atom.name = atom_name
                     res.add_atom(new_atom)
 
@@ -775,22 +822,25 @@ class Nares2PModel(GeometricCenterModel):
 
     def _add_inter_residue_connection(
         self,
-        structure: Structure,
+        bonds: BondMap,
         prev_res: Residue,
         curr_res: Residue,
         inter_rule: dict[str, str],
         chain_name: str,
         *,
-        report: ConversionReportCollector | None = None,
-        model_number: int = 1,
+        skip_reason: str | None,
+        report: ConversionReportCollector | None,
+        model_number: int,
     ) -> None:
-        self._calculate_inter_p_bead_position(curr_res, prev_res)
+        if skip_reason is None:
+            self._calculate_inter_p_bead_position(curr_res, prev_res)
         super()._add_inter_residue_connection(
-            structure,
+            bonds,
             prev_res,
             curr_res,
             inter_rule,
             chain_name,
+            skip_reason=skip_reason,
             report=report,
             model_number=model_number,
         )
@@ -820,31 +870,14 @@ class IsRNAOneModel(MassCenterModel):
 
     def _add_intra_residue_connections(
         self,
-        structure: Structure,
+        bonds: BondMap,
         res: Residue,
         intra_rules: list[str],
         chain_name: str,
     ) -> None:
-        current_atoms = {atom.name: atom for atom in res}
-
-        for bead_a, bead_b in self.get_intra_rules(res.name):
-            atom_a_name = self._get_bead_name_for_bead_id(res.name, bead_a)
-            atom_b_name = self._get_bead_name_for_bead_id(res.name, bead_b)
-            if atom_a_name in current_atoms and atom_b_name in current_atoms:
-                conn = self._create_connection(
-                    res,
-                    current_atoms[atom_a_name],
-                    res,
-                    current_atoms[atom_b_name],
-                    chain_name,
-                    True,
-                )
-                structure.connections.append(conn)
-                structure.add_conect(
-                    current_atoms[atom_a_name].serial,
-                    current_atoms[atom_b_name].serial,
-                    order=1,
-                )
+        super()._add_intra_residue_connections(
+            bonds, res, self.get_intra_rules(res.name), chain_name
+        )
 
 
 @CoarseGrainModelRegistry.register
@@ -865,28 +898,11 @@ class HireModel(MassCenterModel):
 
     def _add_intra_residue_connections(
         self,
-        structure: Structure,
+        bonds: BondMap,
         res: Residue,
         intra_rules: list[str],
         chain_name: str,
     ) -> None:
-        current_atoms = {atom.name: atom for atom in res}
-
-        for bead_a, bead_b in self.get_intra_rules(res.name):
-            atom_a_name = self._get_bead_name_for_bead_id(res.name, bead_a)
-            atom_b_name = self._get_bead_name_for_bead_id(res.name, bead_b)
-            if atom_a_name in current_atoms and atom_b_name in current_atoms:
-                conn = self._create_connection(
-                    res,
-                    current_atoms[atom_a_name],
-                    res,
-                    current_atoms[atom_b_name],
-                    chain_name,
-                    True,
-                )
-                structure.connections.append(conn)
-                structure.add_conect(
-                    current_atoms[atom_a_name].serial,
-                    current_atoms[atom_b_name].serial,
-                    order=1,
-                )
+        super()._add_intra_residue_connections(
+            bonds, res, self.get_intra_rules(res.name), chain_name
+        )

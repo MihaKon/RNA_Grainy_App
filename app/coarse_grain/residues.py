@@ -2,6 +2,8 @@ from collections.abc import Iterable
 
 from gemmi import Residue
 
+SUPPORTED_ALTLOCS = ("\0", "A")
+
 PHOSPHATE_ATOMS = {"P", "OP1", "OP2"}
 
 BACKBONE_ATOMS = {
