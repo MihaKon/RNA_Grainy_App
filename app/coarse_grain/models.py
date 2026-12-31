@@ -387,7 +387,6 @@ class BaseCoarseGrainModel(ABC):
                     res,
                     current_atoms[atom_b_name],
                     chain_name,
-                    True,
                 )
                 _store_bond(
                     bonds, conn, current_atoms[atom_a_name], current_atoms[atom_b_name]
@@ -442,7 +441,6 @@ class BaseCoarseGrainModel(ABC):
         res2: Residue,
         atom2: Atom,
         chain_name: str,
-        is_intra: bool = False,
     ) -> Connection:
         conn = Connection()
         conn.type = ConnectionType.Covale
@@ -458,9 +456,7 @@ class BaseCoarseGrainModel(ABC):
         conn.partner2.res_id.segment = res2.segment
         conn.partner2.res_id.seqid = res2.seqid
 
-        if is_intra:
-            conn.asu = Asu.Same
-
+        conn.asu = Asu.Same
         return conn
 
     def _rebuild_polymer_metadata(self, structure: Structure) -> None:

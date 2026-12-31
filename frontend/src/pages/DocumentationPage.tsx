@@ -182,8 +182,8 @@ export function DocumentationPage() {
                         perform energy minimization or validate the full input geometry.
                       </li>
                       <li>
-                        Mol* may omit a connection in mmCIF if its endpoints refer to
-                        different crystallographic symmetry operators.
+                        Connections between crystallographic symmetry mates are not
+                        included in the CG model.
                       </li>
                       <li>
                         RNAgrainy generates coarse-grained structural representations.

@@ -1,6 +1,7 @@
+from collections import defaultdict
 from itertools import pairwise
 
-from gemmi import Chain, MonLib, Residue, RKind, Structure, Topo, prepare_topology
+from gemmi import Asu, Chain, MonLib, Residue, RKind, Structure, Topo, prepare_topology
 
 from app.coarse_grain.residues import SUPPORTED_ALTLOCS
 
@@ -58,6 +59,17 @@ def _backbone_bond(topology: Topo, link: Topo.Link) -> bool:
     return False
 
 
+def _skip_reason(topology: Topo, links: list[Topo.Link]) -> str | None:
+    reason = "No backbone connection detected in the input structure."
+    for link in links:
+        if not _backbone_bond(topology, link):
+            continue
+        if link.asu != Asu.Different:
+            return None
+        reason = "The backbone bond connects crystallographic symmetry mates."
+    return reason
+
+
 def collect_backbone(structure: Structure) -> Backbone:
     links = structure.connections
     for i in reversed(range(len(links))):
@@ -76,21 +88,17 @@ def collect_backbone(structure: Structure) -> Backbone:
         for chain in model:
             _filter_altlocs(chain)
         topology = prepare_topology(structure, monlib, model_index=index)
-        extras = {
-            frozenset((link.res1, link.res2))
-            for link in topology.extras
-            if _backbone_bond(topology, link)
-        }
+        extras: dict[frozenset[Residue], list[Topo.Link]] = defaultdict(list)
+        for extra in topology.extras:
+            extras[frozenset((extra.res1, extra.res2))].append(extra)
         for chain in model:
             for prev, curr in pairwise(chain):
-                linked = frozenset((prev, curr)) in extras or any(
-                    link.res1 == prev and _backbone_bond(topology, link)
+                candidates = [
+                    link
                     for link in topology.links_to_previous(curr)
-                )
+                    if link.res1 == prev
+                ]
+                candidates.extend(extras.get(frozenset((prev, curr)), ()))
                 key = pair_key(model.num, chain.name, prev, curr)
-                connections[key] = (
-                    None
-                    if linked
-                    else "No backbone connection detected in the input structure."
-                )
+                connections[key] = _skip_reason(topology, candidates)
     return connections
