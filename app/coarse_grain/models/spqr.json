@@ -1,7 +1,7 @@
 {
   "model_name": "SPQR",
   "beads_per_residue": [5],
-  "description": "The SPlit-and-conQueR (SPQR) model represents each nucleotide by a phosphate and an oriented nucleoside [1]. PHOS marks the phosphorus atom. The virtual sugar site (SUGR) is defined in the local coordinate system of the base. For purines, its position also depends on the glycosidic torsion angle. BASE, XVEC and YVEC form a rigid triangle. BASE marks the center of the base, while XVEC and YVEC define two perpendicular axes in its plane. The line between XVEC and YVEC is a visual guide.\n\nRNAgrainy exports PDB and mmCIF files for visualization. SPQR simulations require a separate input format with five ordered records per nucleotide.",
+  "description": "The SPlit-and-conQueR (SPQR) model represents each nucleotide by a phosphate and an oriented nucleoside [1]. PHOS marks the phosphorus atom. The virtual sugar site (SUGR) is defined in the local coordinate system of the base. For purines, its position also depends on the glycosidic torsion angle. BASE, XVEC and YVEC form a rigid triangle. BASE marks the center of the base, while XVEC and YVEC define two perpendicular axes in its plane. The line between XVEC and YVEC is a visual guide.",
   "citations": {
     "1": "poblete2018nucleobase"
   },
